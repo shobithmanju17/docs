@@ -1,0 +1,1041 @@
+openapi: 3.0.3
+info:
+  title: EngageX Pay Rewards API
+  version: "1"
+  description: |
+    Reseller API for buying digital gift cards. Fund a USD wallet with EngageX Pay, quote a product, place an
+    order, and fetch the gift card codes once the order is delivered.
+
+    **Money** is US dollars in integer cents (`9700` = $97.00). **Times** are ISO 8601 UTC. **Ids** are UUIDs.
+
+    **Environments.** Sandbox and production share one base URL. A key starting `exr_test_` works in the
+    sandbox (test money, simulated orders); `exr_live_` works in production. Each environment has its own
+    wallet, orders and webhooks.
+
+    **Errors** always look like `{"error": "<code>", "message": "<text>"}`. Code against `error`. A
+    `blocked` error also has `reason`, a fixed code for the cause.
+
+    **Webhooks** (order final, low balance) are described in the `Webhooks` section below and in the
+    written guide.
+
+    **Rate limits:** `POST /v1/orders` 30 per minute per key; other `/v1` calls 120 per minute per key; 360 per
+    minute per IP address. Over a limit: `429` with `Retry-After` (seconds).
+
+    All examples were recorded from the API in the sandbox.
+servers:
+  - url: "{baseUrl}"
+    description: Sent to you when your account is set up. Sandbox and production use the same address.
+    variables:
+      baseUrl:
+        default: https://api.example.com
+        description: Your EngageX Pay API address
+security:
+  - apiKey: []
+tags:
+  - name: Catalog
+  - name: Quotes
+  - name: Orders
+  - name: Fulfillment
+  - name: Wallet
+  - name: Sandbox
+  - name: Webhooks
+    description: |
+      We `POST` JSON to the URL you set in the dashboard (one per environment) when an order becomes final
+      (`order.delivered`, `order.partially_delivered`, `order.failed`) and when an order takes your available
+      balance below your alert level (`wallet.low_balance`).
+
+      **Signature.** Header `EngageX-Signature: t=<unix seconds>,v1=<hex>`, where `<hex>` is
+      HMAC-SHA256 of `<t>.<raw body>` keyed with your `whsec_...` signing secret. Compare in constant time
+      and reject a `t` more than 5 minutes from your clock.
+
+      **Answer** with any `2xx` within 10 seconds. Otherwise we retry after 1 min, 5 min, 30 min, 2 h, 6 h and
+      12 h, then drop the event. Events can repeat (dedupe on `id`) and arrive out of order. They never
+      contain gift card codes.
+paths:
+  /v1/catalog:
+    get:
+      tags: [Catalog]
+      operationId: listCatalog
+      summary: List products
+      description: Products you can buy, sorted by brand then face value, with your price.
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/size"
+      responses:
+        "200":
+          description: A page of products
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogPage"
+              example:
+                items:
+                  - id: c44663bd-fa76-49b7-8cb9-76f413510227
+                    brand: Amazon.com
+                    region: US
+                    denominationCents: 10000
+                    priceCents: 9700
+                    currency: USD
+                    redemptionTerms: Redeem at amazon.com/redeem. No expiry.
+                    expectedDeliveryMinutes: 5
+                page: 0
+                size: 2
+                total: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/quotes:
+    post:
+      tags: [Quotes]
+      operationId: createQuote
+      summary: Get a quote
+      description: |
+        Locks the price for 5 minutes. A quote can be used for one order. Getting a quote reserves no money and
+        doesn't check your balance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+            example:
+              skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+              quantity: 2
+      responses:
+        "201":
+          description: Quote created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+              example:
+                quoteId: 20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca
+                skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                quantity: 2
+                unitPriceCents: 9700
+                totalCents: 19400
+                currency: USD
+                expiresAt: "2026-12-14T10:33:50.393882500Z"
+        "400":
+          description: "`invalid_quantity`, `validation_error` or `invalid_request`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: invalid_quantity
+                message: quantity must be between 1 and 10
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "`not_found`: unknown product"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: not_found
+                message: sku not found
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/orders:
+    post:
+      tags: [Orders]
+      operationId: placeOrder
+      summary: Place an order
+      description: |
+        Places an order from a quote and reserves its total from your available balance. The order starts
+        `pending` and becomes `delivered`, `partially_delivered` or `failed`.
+
+        **Idempotency.** Send a unique `Idempotency-Key` per order. Resending the same key with the same
+        `quoteId` and `resellerReference` returns the original order (`200`) and creates nothing. The same key
+        with a different body returns `409 idempotency_conflict`. Keys are kept per environment and don't
+        expire.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 1 to 64 characters, unique per order.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+          example: order-INV-1042
+        - name: X-Sandbox-Scenario
+          in: header
+          required: false
+          description: Sandbox keys only (production keys ignore it). Chooses how the order turns out.
+          schema:
+            type: string
+            enum: [success, delayed, timeout, partial, fail]
+            default: success
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaceOrderRequest"
+            example:
+              quoteId: 20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca
+              resellerReference: INV-1042
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              example:
+                id: 3c3a4035-1805-47a0-b7b2-6032b160764a
+                status: pending
+                skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                quantity: 2
+                deliveredQuantity: 0
+                unitPriceCents: 9700
+                totalCents: 19400
+                capturedCents: 0
+                refundedCents: 0
+                currency: USD
+                resellerReference: INV-1042
+                createdAt: "2026-12-14T10:28:50.431407900Z"
+                completedAt: null
+        "200":
+          description: Repeat of an earlier request with the same Idempotency-Key and body. The original order, with its current status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: "`missing_header`, `invalid_idempotency_key`, `invalid_reference`, `validation_error`, `invalid_scenario` or `invalid_request`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                missing_header:
+                  value:
+                    error: missing_header
+                    message: Idempotency-Key header is required
+                validation_error:
+                  value:
+                    error: validation_error
+                    message: quoteId must not be null
+                invalid_scenario:
+                  value:
+                    error: invalid_scenario
+                    message: X-Sandbox-Scenario must be one of [timeout, partial, success, delayed, fail]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `blocked`: the order isn't allowed. The cause is in `reason`. Nothing is created or reserved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlockedError"
+              example:
+                error: blocked
+                reason: over_order_limit
+                message: the order total is above your per-order limit
+        "404":
+          description: "`not_found`: unknown quote"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: not_found
+                message: quote not found
+        "409":
+          description: "`idempotency_conflict` or `quote_already_used`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                idempotency_conflict:
+                  value:
+                    error: idempotency_conflict
+                    message: this Idempotency-Key was used with a different request
+                quote_already_used:
+                  value:
+                    error: quote_already_used
+                    message: this quote already has an order; request a new quote
+        "422":
+          description: "`quote_expired` or `insufficient_funds`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                insufficient_funds:
+                  value:
+                    error: insufficient_funds
+                    message: available balance does not cover this order
+                quote_expired:
+                  value:
+                    error: quote_expired
+                    message: quote expired; request a new quote
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: List orders
+      description: Your orders in the key's environment, newest first. Codes are never included.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
+        - name: from
+          in: query
+          description: Created at or after this time.
+          schema:
+            type: string
+            format: date-time
+          example: "2026-12-01T00:00:00Z"
+        - name: to
+          in: query
+          description: Created before this time. Must be later than `from`.
+          schema:
+            type: string
+            format: date-time
+        - name: resellerReference
+          in: query
+          description: Exact match on your reference.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/size"
+      responses:
+        "200":
+          description: A page of orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+              example:
+                items:
+                  - id: 3c3a4035-1805-47a0-b7b2-6032b160764a
+                    status: delivered
+                    skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    quantity: 2
+                    deliveredQuantity: 2
+                    unitPriceCents: 9700
+                    totalCents: 19400
+                    capturedCents: 19400
+                    refundedCents: 0
+                    currency: USD
+                    resellerReference: INV-1042
+                    createdAt: "2026-12-14T10:28:50.431408Z"
+                    completedAt: "2026-12-14T10:28:50.504813Z"
+                page: 0
+                size: 1
+                total: 1
+        "400":
+          description: "`invalid_status`, `invalid_range` or `invalid_request`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: invalid_status
+                message: status must be one of pending, delivered, partially_delivered, failed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/orders/{id}:
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Get an order
+      parameters:
+        - $ref: "#/components/parameters/orderId"
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                delivered:
+                  value:
+                    id: 3c3a4035-1805-47a0-b7b2-6032b160764a
+                    status: delivered
+                    skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    quantity: 2
+                    deliveredQuantity: 2
+                    unitPriceCents: 9700
+                    totalCents: 19400
+                    capturedCents: 19400
+                    refundedCents: 0
+                    currency: USD
+                    resellerReference: INV-1042
+                    createdAt: "2026-12-14T10:28:50.431408Z"
+                    completedAt: "2026-12-14T10:28:50.504813Z"
+                partially_delivered:
+                  value:
+                    id: de5c1c47-a187-4139-8848-faf1585d8be8
+                    status: partially_delivered
+                    skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    quantity: 3
+                    deliveredQuantity: 2
+                    unitPriceCents: 9700
+                    totalCents: 29100
+                    capturedCents: 19400
+                    refundedCents: 0
+                    currency: USD
+                    resellerReference: null
+                    createdAt: "2026-12-14T10:28:50.562176Z"
+                    completedAt: "2026-12-14T10:28:50.575201Z"
+                failed:
+                  value:
+                    id: ec5e110a-1a95-4b62-a787-02215555ad9f
+                    status: failed
+                    skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    quantity: 1
+                    deliveredQuantity: 0
+                    unitPriceCents: 9700
+                    totalCents: 9700
+                    capturedCents: 0
+                    refundedCents: 0
+                    currency: USD
+                    resellerReference: null
+                    createdAt: "2026-12-14T10:28:50.602720Z"
+                    completedAt: "2026-12-14T10:28:50.615238Z"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/OrderNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/orders/{id}/fulfillment:
+    get:
+      tags: [Fulfillment]
+      operationId: getFulfillment
+      summary: Get gift card codes
+      description: |
+        The codes of a `delivered` or `partially_delivered` order, one item per delivered card. Only the
+        reseller that placed the order, with a key of the same environment, can fetch them; anyone else gets
+        `404`. Codes are worth money: don't log them or cache this response. Codes are deleted after a
+        retention period, then this returns `410`.
+      parameters:
+        - $ref: "#/components/parameters/orderId"
+      responses:
+        "200":
+          description: The codes
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fulfillment"
+              example:
+                orderId: 3c3a4035-1805-47a0-b7b2-6032b160764a
+                items:
+                  - code: MOCK-EA187127-94B5
+                    pin: "1000"
+                    redemptionUrl: null
+                  - code: MOCK-AA76E611-17C4
+                    pin: "1001"
+                    redemptionUrl: null
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/OrderNotFound"
+        "409":
+          description: "`not_ready`: the order is `pending` or `failed`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: not_ready
+                message: order has no issued credentials (status pending)
+        "410":
+          description: "`codes_deleted`: the retention period has passed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: codes_deleted
+                message: this order's codes were deleted after the retention period
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/wallet:
+    get:
+      tags: [Wallet]
+      operationId: getWallet
+      summary: Get your balance
+      responses:
+        "200":
+          description: The wallet of the key's environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+              example:
+                availableCents: 100000
+                reservedCents: 0
+                currency: USD
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/wallet/transactions:
+    get:
+      tags: [Wallet]
+      operationId: listTransactions
+      summary: Wallet history
+      description: Every money movement, newest first. Lines are never changed or deleted.
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/size"
+      responses:
+        "200":
+          description: A page of transactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionPage"
+              example:
+                items:
+                  - id: 827751eb-ad70-4509-ad24-a3128bb7da13
+                    type: RESERVE
+                    amountCents: 9700
+                    availableAfter: 51500
+                    reservedAfter: 9700
+                    orderId: 4cb33244-936f-43fb-993e-e4da8b2264fc
+                    reference: null
+                    createdAt: "2026-12-14T10:28:50.640238Z"
+                  - id: c59cb8d7-7aad-48ad-93c8-b5c14f61b05d
+                    type: RELEASE
+                    amountCents: 9700
+                    availableAfter: 61200
+                    reservedAfter: 0
+                    orderId: ec5e110a-1a95-4b62-a787-02215555ad9f
+                    reference: null
+                    createdAt: "2026-12-14T10:28:50.614238Z"
+                page: 0
+                total: 9
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/sandbox/deposits:
+    post:
+      tags: [Sandbox]
+      operationId: sandboxDeposit
+      summary: Add test money
+      description: Sandbox keys only. Up to 1,000,000 cents per call. Returns the wallet after the deposit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SandboxDepositRequest"
+            example:
+              amountCents: 100000
+      responses:
+        "201":
+          description: Deposited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+              example:
+                availableCents: 100000
+                reservedCents: 0
+                currency: USD
+        "400":
+          description: "`invalid_amount` (over the cap) or `validation_error`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: invalid_amount
+                message: sandbox deposits are capped at 1,000,000 cents
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "`sandbox_only`: called with a production key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: sandbox_only
+                message: sandbox deposits need a sandbox key
+        "429":
+          $ref: "#/components/responses/RateLimited"
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: "exr_test_... (sandbox) or exr_live_... (production)"
+      description: Create keys in the reseller dashboard. A key is shown once.
+  parameters:
+    page:
+      name: page
+      in: query
+      description: Page number, from 0.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    size:
+      name: size
+      in: query
+      description: Items per page, at most 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    orderId:
+      name: id
+      in: path
+      required: true
+      description: Order id
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: "`unauthorized` (no key) or `invalid_api_key` (wrong or revoked key)"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            unauthorized:
+              value:
+                error: unauthorized
+                message: API key required
+            invalid_api_key:
+              value:
+                error: invalid_api_key
+                message: API key is invalid or revoked
+    RateLimited:
+      description: "`rate_limited`: wait `Retry-After` seconds"
+      headers:
+        Retry-After:
+          description: Seconds to wait
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: rate_limited
+            message: too many requests; try again in 12 seconds
+    InvalidRequest:
+      description: "`invalid_request`: the id isn't a UUID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: invalid_request
+            message: request could not be read
+    OrderNotFound:
+      description: "`not_found`: unknown order, or not yours, or the other environment's"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: not_found
+            message: order not found
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Fixed error code. Code against this.
+          enum:
+            - validation_error
+            - invalid_request
+            - missing_header
+            - invalid_idempotency_key
+            - invalid_reference
+            - invalid_quantity
+            - invalid_scenario
+            - invalid_status
+            - invalid_range
+            - invalid_amount
+            - unauthorized
+            - invalid_api_key
+            - blocked
+            - sandbox_only
+            - not_found
+            - request_error
+            - idempotency_conflict
+            - quote_already_used
+            - not_ready
+            - codes_deleted
+            - quote_expired
+            - insufficient_funds
+            - rate_limited
+            - internal_error
+        message:
+          type: string
+          description: For people; wording can change. Don't parse it.
+    BlockedError:
+      type: object
+      required: [error, reason, message]
+      properties:
+        error:
+          type: string
+          enum: [blocked]
+        reason:
+          type: string
+          description: |
+            Fixed code; branch on this.
+            `over_order_limit`: the order total is above your per-order limit.
+            `over_daily_limit`: your production orders today (UTC) plus this one would pass your daily limit.
+            `reseller_suspended`: your account is suspended.
+            `reseller_not_approved`: production orders need an approved account.
+            `sku_disabled`: the product can't be ordered right now.
+            `ordering_paused`: ordering is paused; try again later.
+            `ordering_unavailable`: production ordering isn't available yet; retry later.
+          enum:
+            - over_order_limit
+            - over_daily_limit
+            - reseller_suspended
+            - reseller_not_approved
+            - sku_disabled
+            - ordering_paused
+            - ordering_unavailable
+        message:
+          type: string
+          description: For people; wording can change. Don't parse it.
+    OrderStatus:
+      type: string
+      enum: [pending, delivered, partially_delivered, failed]
+      description: |
+        `pending` (money reserved, not finished), then one final status: `delivered` (all cards),
+        `partially_delivered` (some cards; the rest not charged) or `failed` (nothing charged). A temporary
+        issue on our side keeps the order `pending` while we retry. If ordering is paused on our side, the
+        order stays `pending` and the money stays reserved until we can complete your order. An order only
+        becomes delivered once we hold a code for every delivered card.
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use as `skuId` in a quote.
+        brand:
+          type: string
+        region:
+          type: string
+        denominationCents:
+          type: integer
+          format: int64
+          description: Face value of one card
+        priceCents:
+          type: integer
+          format: int64
+          description: Your price for one card today. A quote locks it.
+        currency:
+          type: string
+          enum: [USD]
+        redemptionTerms:
+          type: string
+        expectedDeliveryMinutes:
+          type: integer
+    CatalogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+    QuoteRequest:
+      type: object
+      required: [skuId, quantity]
+      properties:
+        skuId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+    Quote:
+      type: object
+      properties:
+        quoteId:
+          type: string
+          format: uuid
+        skuId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+        unitPriceCents:
+          type: integer
+          format: int64
+        totalCents:
+          type: integer
+          format: int64
+          description: unitPriceCents × quantity. The amount an order reserves.
+        currency:
+          type: string
+          enum: [USD]
+        expiresAt:
+          type: string
+          format: date-time
+          description: 5 minutes after creation
+    PlaceOrderRequest:
+      type: object
+      required: [quoteId]
+      properties:
+        quoteId:
+          type: string
+          format: uuid
+        resellerReference:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: Your own reference. Returned on the order and in webhooks; searchable.
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        skuId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+        deliveredQuantity:
+          type: integer
+          description: Cards delivered; equals the number of codes you can fetch.
+        unitPriceCents:
+          type: integer
+          format: int64
+        totalCents:
+          type: integer
+          format: int64
+          description: Amount reserved
+        capturedCents:
+          type: integer
+          format: int64
+          description: Amount charged (unitPriceCents × deliveredQuantity). 0 until final.
+        refundedCents:
+          type: integer
+          format: int64
+          description: Refunded after the order was charged. Usually 0.
+        currency:
+          type: string
+          enum: [USD]
+        resellerReference:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the order became final; null while pending.
+    OrderPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+    Credential:
+      type: object
+      properties:
+        code:
+          type: string
+          nullable: true
+        pin:
+          type: string
+          nullable: true
+        redemptionUrl:
+          type: string
+          nullable: true
+    Fulfillment:
+      type: object
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Credential"
+    Wallet:
+      type: object
+      properties:
+        availableCents:
+          type: integer
+          format: int64
+          description: Money you can spend
+        reservedCents:
+          type: integer
+          format: int64
+          description: Held for pending orders
+        currency:
+          type: string
+          enum: [USD]
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [DEPOSIT, RESERVE, CAPTURE, RELEASE, REFUND, CORRECTION]
+        amountCents:
+          type: integer
+          format: int64
+          description: Positive for every type except CORRECTION, which can be negative.
+        availableAfter:
+          type: integer
+          format: int64
+        reservedAfter:
+          type: integer
+          format: int64
+        orderId:
+          type: string
+          format: uuid
+          nullable: true
+        reference:
+          type: string
+          nullable: true
+          description: Payment or refund reference on DEPOSIT and REFUND lines
+        createdAt:
+          type: string
+          format: date-time
+    TransactionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        page:
+          type: integer
+        total:
+          type: integer
+          format: int64
+    SandboxDepositRequest:
+      type: object
+      required: [amountCents]
+      properties:
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1000000
+    WebhookEvent:
+      type: object
+      description: |
+        Body of a webhook `POST`. Verify the `EngageX-Signature` header before trusting it.
+      required: [id, type, createdAt, data]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Same on every retry; use it to ignore duplicates.
+        type:
+          type: string
+          enum: [order.delivered, order.partially_delivered, order.failed, wallet.low_balance]
+        createdAt:
+          type: string
+          format: date-time
+        data:
+          oneOf:
+            - $ref: "#/components/schemas/OrderEventData"
+            - $ref: "#/components/schemas/LowBalanceEventData"
+      example:
+        id: 2a40e9ea-352e-4fda-8ea9-004d60b8077e
+        type: order.delivered
+        createdAt: "2026-12-14T10:28:50.517968700Z"
+        data:
+          orderId: 3c3a4035-1805-47a0-b7b2-6032b160764a
+          resellerReference: INV-1042
+          status: delivered
+          quantity: 2
+          deliveredQuantity: 2
+          capturedCents: 19400
+          releasedCents: 0
+    OrderEventData:
+      type: object
+      description: For order.delivered, order.partially_delivered and order.failed
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        resellerReference:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        quantity:
+          type: integer
+        deliveredQuantity:
+          type: integer
+        capturedCents:
+          type: integer
+          format: int64
+        releasedCents:
+          type: integer
+          format: int64
+          description: Returned to your available balance
+    LowBalanceEventData:
+      type: object
+      description: For wallet.low_balance
+      properties:
+        availableCents:
+          type: integer
+          format: int64
+        thresholdCents:
+          type: integer
+          format: int64
+      example:
+        availableCents: 5300
+        thresholdCents: 10000

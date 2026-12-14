@@ -1,0 +1,101 @@
+---
+title: "Order lifecycle"
+description: "Every order starts pending and ends delivered, partially_delivered or failed. Here's what each means for your money and codes."
+---
+
+## Statuses
+
+| `status` | Meaning | Final? | Codes? |
+|---|---|---|---|
+| `pending` | Accepted, money reserved, not finished yet | no | no |
+| `delivered` | Every card delivered | yes | yes |
+| `partially_delivered` | Some cards delivered; the rest were not charged | yes | yes, for the delivered cards |
+| `failed` | No cards delivered; nothing was charged | yes | no |
+
+```text
+            POST /v1/orders
+                  │
+                  ▼
+              pending ───────────────┬──────────────────────┐
+                  │                  │                      │
+                  ▼                  ▼                      ▼
+              delivered      partially_delivered          failed
+```
+
+An order only moves from `pending` to one of the three final statuses. A final status never changes.
+
+## What happens to your money
+
+| Final status | Charged (`capturedCents`) | Returned to available |
+|---|---|---|
+| `delivered` | `unitPriceCents` × `quantity` | nothing |
+| `partially_delivered` | `unitPriceCents` × `deliveredQuantity` | the undelivered cards |
+| `failed` | 0 | the whole total |
+
+For example, 3 cards at $97.00 reserve $291.00 (29,100 cents). If 2 are delivered, the order is `partially_delivered`: $194.00 (19,400 cents) is charged and $97.00 (9,700 cents) goes back to your available balance.
+
+```json A partly delivered order
+{
+  "id": "de5c1c47-a187-4139-8848-faf1585d8be8",
+  "status": "partially_delivered",
+  "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+  "quantity": 3,
+  "deliveredQuantity": 2,
+  "unitPriceCents": 9700,
+  "totalCents": 29100,
+  "capturedCents": 19400,
+  "refundedCents": 0,
+  "currency": "USD",
+  "resellerReference": null,
+  "createdAt": "2026-12-14T10:28:50.562176Z",
+  "completedAt": "2026-12-14T10:28:50.575201Z"
+}
+```
+
+The charge and the return happen in the same moment the order becomes final. Each final status sends one webhook: `order.delivered`, `order.partially_delivered` or `order.failed`.
+
+## How long pending lasts
+
+`pending` usually lasts less than the product's `expectedDeliveryMinutes` from the catalog. Some orders take longer, in rare cases days. Your money stays reserved meanwhile, and the order always ends in a final status.
+
+### When an order is held on our side
+
+A delay on our side doesn't fail your order. It holds it `pending`:
+
+- **A temporary issue on our side** (a timeout, an error, or a "try later" answer): the order stays `pending`, the money stays reserved, and we keep retrying.
+- **Ordering is paused on our side:** your order still doesn't fail. It stays `pending` and the money stays reserved until we can complete your order. This needs a person on our side, so it can take longer. Meanwhile new orders get `blocked` with reason `ordering_paused`.
+- **Cards delivered but codes not yet ready:** an order becomes `delivered` or `partially_delivered` only when we hold a code for every card counted in `deliveredQuantity`. Until then it stays `pending`.
+
+<Tip>
+  Treat `pending` as "money held, answer coming". Don't cancel or re-place an order because it's still pending; wait for the webhook, or check `GET /v1/orders/{id}`.
+</Tip>
+
+## After an order is final
+
+EngageX Pay may refund part of a final order later, for example for a card that turns out to be faulty. That shows as `refundedCents` on the order and a `REFUND` line in your [wallet history](/concepts/wallet-and-funding#wallet-history). The status stays the same.
+
+## Fetching codes
+
+Codes are available for `delivered` and `partially_delivered` orders, one per delivered card:
+
+```bash
+curl "$BASE_URL/v1/orders/3c3a4035-1805-47a0-b7b2-6032b160764a/fulfillment" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+| Error | When |
+|---|---|
+| `not_ready` (409) | The order is `pending` or `failed`, so there are no codes |
+| `codes_deleted` (410) | Codes are kept for a limited time after an order finishes, then deleted. We tell you the period. |
+| `not_found` (404) | Unknown order, or not yours |
+
+Only the reseller that placed the order, using a key of the same environment, can fetch its codes. You can fetch them as often as you need. The response has `Cache-Control: no-store`; don't cache it, don't log codes, and store them encrypted.
+
+## Finding orders
+
+`GET /v1/orders` lists your orders in the key's environment, newest first. Filter by `status`, a `from`/`to` time range, or your exact `resellerReference`. Codes are never included in the list.
+
+```bash
+curl "$BASE_URL/v1/orders?status=pending&from=2026-12-01T00:00:00Z" \
+  -H "Authorization: Bearer $API_KEY"
+```

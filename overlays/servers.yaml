@@ -1,0 +1,15 @@
+# Docs-only overlay: gives the generated API reference a concrete server so Mintlify can build request samples.
+# openapi.yaml stays an unchanged copy of the API repo's spec. The real address is sent when an account is set up.
+overlay: 1.0.0
+info:
+  title: Placeholder server for the docs
+  version: 1.0.0
+extends: ./openapi.yaml
+actions:
+  - target: $.servers
+    remove: true
+  - target: $
+    update:
+      servers:
+        - url: https://api.example.com
+          description: Placeholder. Your real API address is sent when your account is set up.

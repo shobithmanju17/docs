@@ -1,0 +1,94 @@
+---
+title: "Environments"
+description: "Sandbox for building and testing, production for real money. Your API key decides which one you're in."
+---
+
+There are two environments, sandbox and production. They use the same base URL and the same endpoints. Your API key decides which one a request goes to.
+
+| Key starts with | Environment | Money | Orders |
+|---|---|---|---|
+| `exr_test_` | Sandbox | Test money, added with `POST /v1/sandbox/deposits` | Simulated; codes are test codes |
+| `exr_live_` | Production | Real money you deposited | Real gift cards; codes are real |
+
+## Each environment is separate
+
+A key only sees its own environment. Sandbox and production each have their own:
+
+- wallet and wallet history,
+- orders and gift card codes,
+- webhook URL and signing secret,
+- `Idempotency-Key` values.
+
+An order placed with a sandbox key can't be read with a production key, and the other way round. Asking for it returns `not_found` (404).
+
+## API keys
+
+You create and revoke keys yourself in the EngageX Pay reseller dashboard, under **API keys**.
+
+- A key is shown **once**, when you create it. Store it in your server's secret storage. If you lose it, create a new one and revoke the old one.
+- **Sandbox keys** can be created straight away.
+- **Production keys** need two things: your reseller account has been approved by EngageX Pay, and the dashboard user creating the key has had two-step login turned on for at least 24 hours and used it to sign in.
+- Revoking a key takes effect on the next request.
+
+<Warning>
+  Keep keys on your server. Never put them in a web page, a mobile app or anything a customer can download.
+</Warning>
+
+## The sandbox
+
+Use a sandbox key for building and testing. The sandbox:
+
+- Has its own wallet. Add test money with `POST /v1/sandbox/deposits`, up to $10,000 (1,000,000 cents) per call.
+- Simulates your orders. Codes look like `MOCK-EA187127-94B5` and aren't real gift cards.
+- Lets you choose how each order turns out.
+
+```bash
+curl -X POST "$BASE_URL/v1/sandbox/deposits" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"amountCents": 100000}'
+```
+
+A production key gets `sandbox_only` (403) from this endpoint.
+
+### Choose how a sandbox order turns out
+
+Send the `X-Sandbox-Scenario` header on `POST /v1/orders`:
+
+| `X-Sandbox-Scenario` | What happens |
+|---|---|
+| `success` (default) | Delivered within a few seconds |
+| `delayed` | Stays `pending` at first, then delivered on our next status check (within about a minute) |
+| `timeout` | The first answer is lost on our side; we find the order and deliver it (within about a minute) |
+| `partial` | One card fewer than ordered is delivered: `partially_delivered`, and the missing card is returned to your wallet |
+| `fail` | The order can't be completed: `failed`, and the whole amount is returned to your wallet |
+
+```bash
+curl -X POST "$BASE_URL/v1/orders" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: test-partial-001" \
+  -H "X-Sandbox-Scenario: partial" \
+  -d '{"quoteId": "YOUR_QUOTE_ID"}'
+```
+
+An unknown value returns `invalid_scenario` (400). Production keys ignore the header.
+
+## Going live
+
+<Steps>
+  <Step title="Finish your sandbox integration">
+    Handle every scenario above, verify webhook signatures, and retry an order request with the same `Idempotency-Key` to see that no second order is made.
+  </Step>
+  <Step title="Get approved and funded">
+    EngageX Pay approves your account. Your first production deposit must be at least $100.00 (10,000 cents). See [Wallet & funding](/concepts/wallet-and-funding).
+  </Step>
+  <Step title="Create production credentials">
+    Turn on two-step login in the dashboard, then create an `exr_live_` key and set a production webhook URL (it must use `https`).
+  </Step>
+  <Step title="Place one small real order first">
+    Check the codes, the charge and the webhook before you send real traffic.
+  </Step>
+</Steps>
+
+New accounts start with lower order limits for their first 30 days. Ask us if you need your limits changed.

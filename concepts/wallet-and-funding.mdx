@@ -1,0 +1,106 @@
+---
+title: "Wallet & funding"
+description: "How your USD wallet is funded, how orders reserve and charge it, and how to read its history."
+---
+
+Each environment has one USD wallet. Orders are paid from it, so it needs to hold enough before you order.
+
+## Available and reserved
+
+| Field | Meaning |
+|---|---|
+| `availableCents` | Money you can spend on new orders |
+| `reservedCents` | Money held for orders that are still `pending` |
+
+```bash
+curl "$BASE_URL/v1/wallet" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+```json Response (200)
+{"availableCents": 100000, "reservedCents": 0, "currency": "USD"}
+```
+
+That's $1,000.00 (100,000 cents) available and nothing reserved.
+
+## How an order moves your money
+
+<Steps>
+  <Step title="You place the order">
+    The order's total moves from available to reserved. An order for 2 cards at $97.00 reserves $194.00 (19,400 cents).
+  </Step>
+  <Step title="The order finishes">
+    The price of the delivered cards is charged from reserved (`capturedCents`). Anything not delivered goes back to available in the same moment.
+  </Step>
+</Steps>
+
+An order is accepted only if your **available** balance covers its full total. Money reserved for pending orders doesn't count. If it isn't enough, you get `insufficient_funds` (422) and nothing is reserved.
+
+## Funding
+
+**Sandbox.** Add test money yourself with `POST /v1/sandbox/deposits`, up to $10,000 (1,000,000 cents) per call. See [Environments](/concepts/environments#the-sandbox).
+
+**Production.** Send money to EngageX Pay as shown in the dashboard's **Add funds** panel (production view). We credit your wallet once the payment has arrived, and it shows as a `DEPOSIT` line in your history.
+
+<Note>
+  Your first production deposit must be at least $100.00 (10,000 cents).
+</Note>
+
+## Low balance alert
+
+When an order takes your available balance below your alert level, you get a `wallet.low_balance` [webhook](/concepts/webhooks). The alert level is $100.00 (10,000 cents) unless agreed otherwise.
+
+```json
+{"id":"67a493b3-7062-4a5c-92ba-d5519ab4a15a","type":"wallet.low_balance","createdAt":"2026-12-14T10:28:50.898123500Z","data":{"availableCents":5300,"thresholdCents":10000}}
+```
+
+Here an order left $53.00 (5,300 cents) available, below the $100.00 (10,000 cents) alert level.
+
+## Wallet history
+
+`GET /v1/wallet/transactions` lists every money movement, newest first. Lines are never changed or deleted.
+
+```bash
+curl "$BASE_URL/v1/wallet/transactions?size=2" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+```json Response (200)
+{
+  "items": [
+    {
+      "id": "827751eb-ad70-4509-ad24-a3128bb7da13",
+      "type": "RESERVE",
+      "amountCents": 9700,
+      "availableAfter": 51500,
+      "reservedAfter": 9700,
+      "orderId": "4cb33244-936f-43fb-993e-e4da8b2264fc",
+      "reference": null,
+      "createdAt": "2026-12-14T10:28:50.640238Z"
+    },
+    {
+      "id": "c59cb8d7-7aad-48ad-93c8-b5c14f61b05d",
+      "type": "RELEASE",
+      "amountCents": 9700,
+      "availableAfter": 61200,
+      "reservedAfter": 0,
+      "orderId": "ec5e110a-1a95-4b62-a787-02215555ad9f",
+      "reference": null,
+      "createdAt": "2026-12-14T10:28:50.614238Z"
+    }
+  ],
+  "page": 0,
+  "total": 9
+}
+```
+
+| `type` | Meaning | Available | Reserved |
+|---|---|---|---|
+| `DEPOSIT` | Money you sent us, credited | up | |
+| `RESERVE` | An order was placed | down | up |
+| `CAPTURE` | Delivered cards were charged | | down |
+| `RELEASE` | Undelivered cards were not charged | up | down |
+| `REFUND` | Money returned after an order was charged, for example for a faulty card | up | |
+| `CORRECTION` | A correction made by EngageX Pay, always with a reason | up or down | |
+
+`amountCents` is positive for every type except `CORRECTION`, which can be negative. `availableAfter` and `reservedAfter` are your balances straight after that line. `reference` holds the payment or refund reference on `DEPOSIT` and `REFUND` lines.

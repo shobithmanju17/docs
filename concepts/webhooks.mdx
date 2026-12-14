@@ -1,0 +1,134 @@
+---
+title: "Webhooks & signature verification"
+description: "Get a signed POST when an order finishes or your balance runs low, and check every signature before you trust it."
+---
+
+We send an HTTP `POST` to your server when an order becomes final and when your balance runs low. Webhooks tell you to look; the API stays the source of truth, so check with `GET /v1/orders/{id}` if in doubt.
+
+## Setting up
+
+In the dashboard, under **Webhook**, set one URL per environment:
+
+- Production URLs must use `https`. Sandbox URLs may use `http`.
+- The URL must reach a public internet address. Local and private network addresses are refused. No usernames or passwords in the URL; at most 500 characters.
+- Saving a URL shows a **signing secret** (it starts with `whsec_`) **once**. Saving the URL again creates a new secret, and the old one stops working.
+- Changing the production URL needs two-step login, the same as creating production keys.
+
+## Events
+
+| `type` | When |
+|---|---|
+| `order.delivered` | An order became `delivered` |
+| `order.partially_delivered` | An order became `partially_delivered` |
+| `order.failed` | An order became `failed` |
+| `wallet.low_balance` | An order took your available balance below your alert level |
+
+There's no event for `pending`: every order you place starts `pending`.
+
+## Format
+
+```http
+POST /your/webhook/path
+Content-Type: application/json
+EngageX-Signature: t=1797244131,v1=1ae478a26a4a38a36f8adfdd327846c47e8a86470033c2728b8b4089fd7c3e90
+
+{"id":"2a40e9ea-352e-4fda-8ea9-004d60b8077e","type":"order.delivered","createdAt":"2026-12-14T10:28:50.517968700Z","data":{"orderId":"3c3a4035-1805-47a0-b7b2-6032b160764a","resellerReference":"INV-1042","status":"delivered","quantity":2,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":0}}
+```
+
+The signature above was made with the secret `whsec_example`, so you can test your check against it.
+
+| Field | Meaning |
+|---|---|
+| `id` | Event id. The same on every retry of this event: use it to ignore duplicates. |
+| `type` | See the table above |
+| `createdAt` | When the event happened |
+| `data` | Depends on the type |
+
+`data` for the three order events:
+
+| Field | Meaning |
+|---|---|
+| `orderId` | The order |
+| `resellerReference` | Your reference, or `null` |
+| `status` | The final status |
+| `quantity` | Cards ordered |
+| `deliveredQuantity` | Cards delivered |
+| `capturedCents` | Amount charged |
+| `releasedCents` | Amount returned to your available balance |
+
+For example, 3 ordered and 2 delivered, at $97.00 each: $194.00 (19,400 cents) charged for the 2 delivered cards, and $97.00 (9,700 cents) returned for the 1 that wasn't.
+
+```json
+{"id":"97134bc5-738b-479b-9898-878039d0c5e5","type":"order.partially_delivered","createdAt":"2026-12-14T10:28:50.578706100Z","data":{"orderId":"de5c1c47-a187-4139-8848-faf1585d8be8","resellerReference":null,"status":"partially_delivered","quantity":3,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":9700}}
+```
+
+`data` for `wallet.low_balance` has `availableCents` (your available balance after the order) and `thresholdCents` (your alert level).
+
+<Note>
+  Webhooks never contain gift card codes. Fetch them with `GET /v1/orders/{id}/fulfillment`.
+</Note>
+
+## Verifying the signature
+
+Check every webhook before you trust it. The `EngageX-Signature` header is `t=<unix seconds>,v1=<signature>`, where the signature is the hex HMAC-SHA256 of `<t>.<raw body>`, keyed with your signing secret.
+
+<Steps>
+  <Step title="Read t and v1">
+    Split the header on `,` and read `t` and `v1`.
+  </Step>
+  <Step title="Build the signed string">
+    `t + "." + raw body`. Use the body exactly as received, byte for byte, before any JSON parsing.
+  </Step>
+  <Step title="Compute the HMAC">
+    HMAC-SHA256 of that string with your secret (the whole `whsec_...` value, as UTF-8 bytes), as lowercase hex.
+  </Step>
+  <Step title="Compare in constant time">
+    Compare it with `v1` using a constant-time comparison.
+  </Step>
+  <Step title="Check the time">
+    Reject the webhook if `t` is more than 5 minutes away from your clock.
+  </Step>
+</Steps>
+
+<CodeGroup>
+
+```js Node.js
+const crypto = require("crypto");
+
+function verify(rawBody, header, secret) {
+  const parts = Object.fromEntries(header.split(",").map(p => p.split("=", 2)));
+  const t = Number(parts.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
+  const expected = crypto.createHmac("sha256", secret).update(`${t}.${rawBody}`).digest("hex");
+  const given = Buffer.from(parts.v1 || "", "hex");
+  const want = Buffer.from(expected, "hex");
+  return given.length === want.length && crypto.timingSafeEqual(given, want);
+}
+```
+
+```python Python
+import hashlib, hmac, time
+
+def verify(raw_body: bytes, header: str, secret: str) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(","))
+    t = int(parts.get("t", "0"))
+    if abs(time.time() - t) > 300:
+        return False
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts.get("v1", ""))
+```
+
+</CodeGroup>
+
+<Warning>
+  Use the raw request body. Many frameworks parse JSON before your handler runs; re-serialising it changes the bytes and the signature won't match. In Express, for example, use `express.raw({ type: "application/json" })` on the webhook route.
+</Warning>
+
+## Answering and retries
+
+- Answer with any `2xx` status within **10 seconds**. Do the real work after answering, or in a queue.
+- Only a `2xx` counts as delivered. If we get no answer in time, or any other status, we try again after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours. After that the event is dropped.
+- We don't follow redirects; a `3xx` counts as a failed delivery.
+- An event can arrive more than once. Use the event `id` to ignore repeats.
+- Events can arrive out of order. Use the order's `status`, not the order of arrival.
+- If your server was down for longer than the retry window, catch up with `GET /v1/orders?status=...&from=...`.

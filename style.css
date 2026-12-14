@@ -1,0 +1,15 @@
+/* EngageX theme: near-black page, charcoal panels, warm off-white text, gold accent (colors in docs.json).
+   Selectors use Mintlify's data-layout-item / data-component-item attributes, as their docs recommend. */
+[data-layout-item="content"],
+[data-layout-item="page-header"] {
+  color: #EDE6D8;
+}
+[data-layout-item="sidebar"],
+[data-layout-item="navbar"] {
+  background-color: #141414;
+}
+[data-component-item="code-block"],
+[data-component-item="callout"],
+[data-component-item="docs-table"] {
+  border-color: #2C2A26;
+}

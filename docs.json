@@ -1,0 +1,104 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "EngageX Pay Rewards API",
+  "description": "Buy digital gift cards through one API, paid from a USD wallet you fund with EngageX Pay.",
+  "colors": {
+    "primary": "#C8A96A",
+    "light": "#C8A96A",
+    "dark": "#9A7B3C"
+  },
+  "appearance": {
+    "default": "dark",
+    "strict": true
+  },
+  "background": {
+    "color": {
+      "dark": "#0D0D0D",
+      "light": "#FAF8F3"
+    }
+  },
+  "fonts": {
+    "heading": {
+      "family": "Gilda Display"
+    },
+    "body": {
+      "family": "Manrope"
+    }
+  },
+  "styling": {
+    "codeblocks": "dark",
+    "latex": false
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg",
+    "href": "/"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": [
+          "index",
+          "quickstart"
+        ]
+      },
+      {
+        "group": "Concepts",
+        "pages": [
+          "concepts/environments",
+          "concepts/wallet-and-funding",
+          "concepts/order-lifecycle",
+          "concepts/idempotency",
+          "concepts/webhooks",
+          "concepts/error-handling"
+        ]
+      },
+      {
+        "group": "API Reference",
+        "openapi": {
+          "source": "openapi.yaml",
+          "overlays": [
+            "overlays/servers.yaml"
+          ]
+        }
+      }
+    ]
+  },
+  "api": {
+    "playground": {
+      "display": "simple"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "engagexpay.com",
+        "href": "https://www.engagexpay.com/"
+      }
+    ]
+  },
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude"
+    ]
+  },
+  "footer": {
+    "links": [
+      {
+        "header": "EngageX Pay",
+        "items": [
+          {
+            "label": "Website",
+            "href": "https://www.engagexpay.com/"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,199 @@
+---
+title: "Quickstart"
+description: "Place your first sandbox order and fetch its gift card codes in about 5 minutes."
+---
+
+This guide takes you from a sandbox key to a delivered gift card code. Everything runs in the sandbox, so no real money moves and the codes are test codes.
+
+## Before you start
+
+- A login to the EngageX Pay reseller dashboard (we send it when your account is opened).
+- The API address we sent you.
+- `curl` in a terminal.
+
+Set two shell variables so you can paste the commands below as they are:
+
+```bash
+export BASE_URL="https://your-api-address"   # the address we sent you
+export API_KEY="exr_test_..."                 # your sandbox key, from step 1
+```
+
+<Steps>
+  <Step title="Get a sandbox key">
+    In the dashboard, open **API keys** and create a sandbox key. It starts with `exr_test_`.
+
+    The key is shown **once**. Copy it into `API_KEY` above and into your server's secret storage. If you lose it, create a new one and revoke the old one.
+  </Step>
+
+  <Step title="Add test money to your wallet">
+    Add $1,000 (100,000 cents) of test money. The sandbox allows up to $10,000 (1,000,000 cents) per call.
+
+    ```bash
+    curl -X POST "$BASE_URL/v1/sandbox/deposits" \
+      -H "Authorization: Bearer $API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"amountCents": 100000}'
+    ```
+
+    ```json Response (201)
+    {"availableCents": 100000, "reservedCents": 0, "currency": "USD"}
+    ```
+  </Step>
+
+  <Step title="List the catalog">
+    The catalog shows the products you can buy, with **your** price.
+
+    ```bash
+    curl "$BASE_URL/v1/catalog?size=2" \
+      -H "Authorization: Bearer $API_KEY"
+    ```
+
+    ```json Response (200)
+    {
+      "items": [
+        {
+          "id": "c44663bd-fa76-49b7-8cb9-76f413510227",
+          "brand": "Amazon.com",
+          "region": "US",
+          "denominationCents": 10000,
+          "priceCents": 9700,
+          "currency": "USD",
+          "redemptionTerms": "Redeem at amazon.com/redeem. No expiry.",
+          "expectedDeliveryMinutes": 5
+        }
+      ],
+      "page": 0,
+      "size": 2,
+      "total": 1
+    }
+    ```
+
+    This product is a $100 card (`denominationCents: 10000`) that costs you $97.00 (`priceCents: 9700`). Note its `id`: you'll quote it next.
+  </Step>
+
+  <Step title="Get a quote">
+    Ask for a quote for 2 cards. A quote locks the price for **5 minutes**.
+
+    ```bash
+    curl -X POST "$BASE_URL/v1/quotes" \
+      -H "Authorization: Bearer $API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"skuId": "c44663bd-fa76-49b7-8cb9-76f413510227", "quantity": 2}'
+    ```
+
+    ```json Response (201)
+    {
+      "quoteId": "20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca",
+      "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+      "quantity": 2,
+      "unitPriceCents": 9700,
+      "totalCents": 19400,
+      "currency": "USD",
+      "expiresAt": "2026-12-14T10:33:50.393882500Z"
+    }
+    ```
+
+    `totalCents` is $194.00 (19,400 cents): exactly what the order will reserve from your wallet. Use your own `skuId` and `quoteId` from here on; the ids above are examples.
+  </Step>
+
+  <Step title="Place the order">
+    Send the `quoteId` with an `Idempotency-Key` that is unique to this order, such as your invoice number. If the request times out, send it again with the **same** key: you get the same order back, never a second one. See [Idempotency](/concepts/idempotency).
+
+    ```bash
+    curl -X POST "$BASE_URL/v1/orders" \
+      -H "Authorization: Bearer $API_KEY" \
+      -H "Content-Type: application/json" \
+      -H "Idempotency-Key: order-INV-1042" \
+      -d '{"quoteId": "20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca", "resellerReference": "INV-1042"}'
+    ```
+
+    ```json Response (201)
+    {
+      "id": "3c3a4035-1805-47a0-b7b2-6032b160764a",
+      "status": "pending",
+      "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+      "quantity": 2,
+      "deliveredQuantity": 0,
+      "unitPriceCents": 9700,
+      "totalCents": 19400,
+      "capturedCents": 0,
+      "refundedCents": 0,
+      "currency": "USD",
+      "resellerReference": "INV-1042",
+      "createdAt": "2026-12-14T10:28:50.431407900Z",
+      "completedAt": null
+    }
+    ```
+
+    Every order starts `pending`. The $194.00 (19,400 cents) is now reserved in your wallet.
+  </Step>
+
+  <Step title="Check the status">
+    In the sandbox an order is usually delivered within a few seconds. Fetch it by id:
+
+    ```bash
+    curl "$BASE_URL/v1/orders/3c3a4035-1805-47a0-b7b2-6032b160764a" \
+      -H "Authorization: Bearer $API_KEY"
+    ```
+
+    ```json Response (200)
+    {
+      "id": "3c3a4035-1805-47a0-b7b2-6032b160764a",
+      "status": "delivered",
+      "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+      "quantity": 2,
+      "deliveredQuantity": 2,
+      "unitPriceCents": 9700,
+      "totalCents": 19400,
+      "capturedCents": 19400,
+      "refundedCents": 0,
+      "currency": "USD",
+      "resellerReference": "INV-1042",
+      "createdAt": "2026-12-14T10:28:50.431408Z",
+      "completedAt": "2026-12-14T10:28:50.504813Z"
+    }
+    ```
+
+    `delivered` is final, and $194.00 (19,400 cents) was charged (`capturedCents`). In your own integration, wait for the `order.delivered` [webhook](/concepts/webhooks) instead of polling, or poll no more than every few seconds.
+  </Step>
+
+  <Step title="Fetch the gift card codes">
+    ```bash
+    curl "$BASE_URL/v1/orders/3c3a4035-1805-47a0-b7b2-6032b160764a/fulfillment" \
+      -H "Authorization: Bearer $API_KEY"
+    ```
+
+    ```json Response (200)
+    {
+      "orderId": "3c3a4035-1805-47a0-b7b2-6032b160764a",
+      "items": [
+        {"code": "MOCK-EA187127-94B5", "pin": "1000", "redemptionUrl": null},
+        {"code": "MOCK-AA76E611-17C4", "pin": "1001", "redemptionUrl": null}
+      ]
+    }
+    ```
+
+    One item per delivered card. Sandbox codes start with `MOCK-` and aren't real gift cards. Show your customer every field that isn't `null`.
+
+    <Warning>
+      Real codes are worth money. Don't log them, don't put them in URLs, and store them encrypted. Codes are kept for a limited time after an order finishes, so fetch and store them when you get the order's webhook.
+    </Warning>
+  </Step>
+</Steps>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Try every outcome" icon="flask" href="/concepts/environments#choose-how-a-sandbox-order-turns-out">
+    Use `X-Sandbox-Scenario` to test delayed, partial and failed orders.
+  </Card>
+  <Card title="Set up webhooks" icon="bell" href="/concepts/webhooks">
+    Get told when orders finish, and verify every signature.
+  </Card>
+  <Card title="Order lifecycle" icon="arrows-rotate" href="/concepts/order-lifecycle">
+    What `pending`, `delivered`, `partially_delivered` and `failed` mean for your money.
+  </Card>
+  <Card title="Error handling" icon="triangle-exclamation" href="/concepts/error-handling">
+    Every error code, and what to do about it.
+  </Card>
+</CardGroup>
