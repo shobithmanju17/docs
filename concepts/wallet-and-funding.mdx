@@ -40,7 +40,7 @@ An order is accepted only if your **available** balance covers its full total. M
 
 **Sandbox.** Add test money yourself with `POST /v1/sandbox/deposits`, up to $10,000 (1,000,000 cents) per call. See [Environments](/concepts/environments#the-sandbox).
 
-**Production.** Send money to EngageX Pay as shown in the dashboard's **Add funds** panel (production view). We credit your wallet once the payment has arrived, and it shows as a `DEPOSIT` line in your history.
+**Production.** Add money to your wallet as shown in the dashboard's **Add funds** panel (production view). We credit your wallet once the payment has arrived, and it shows as a `DEPOSIT` line in your history.
 
 <Note>
   Your first production deposit must be at least $100.00 (10,000 cents).
@@ -101,6 +101,6 @@ curl "$BASE_URL/v1/wallet/transactions?size=2" \
 | `CAPTURE` | Delivered cards were charged | | down |
 | `RELEASE` | Undelivered cards were not charged | up | down |
 | `REFUND` | Money returned after an order was charged, for example for a faulty card | up | |
-| `CORRECTION` | A correction made by EngageX Pay, always with a reason | up or down | |
+| `CORRECTION` | A correction made by us, always with a reason | up or down | |
 
 `amountCents` is positive for every type except `CORRECTION`, which can be negative. `availableAfter` and `reservedAfter` are your balances straight after that line. `reference` holds the payment or refund reference on `DEPOSIT` and `REFUND` lines.

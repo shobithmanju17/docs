@@ -23,11 +23,11 @@ An order placed with a sandbox key can't be read with a production key, and the 
 
 ## API keys
 
-You create and revoke keys yourself in the EngageX Pay reseller dashboard, under **API keys**.
+You create and revoke keys yourself in the EngageX Pay Rewards dashboard, under **API keys**.
 
 - A key is shown **once**, when you create it. Store it in your server's secret storage. If you lose it, create a new one and revoke the old one.
 - **Sandbox keys** can be created straight away.
-- **Production keys** need two things: your reseller account has been approved by EngageX Pay, and the dashboard user creating the key has had two-step login turned on for at least 24 hours and used it to sign in.
+- **Production keys** need two things: your reseller account has been approved by us, and the dashboard user creating the key has had two-step login turned on for at least 24 hours and used it to sign in.
 - Revoking a key takes effect on the next request.
 
 <Warning>
@@ -81,7 +81,7 @@ An unknown value returns `invalid_scenario` (400). Production keys ignore the he
     Handle every scenario above, verify webhook signatures, and retry an order request with the same `Idempotency-Key` to see that no second order is made.
   </Step>
   <Step title="Get approved and funded">
-    EngageX Pay approves your account. Your first production deposit must be at least $100.00 (10,000 cents). See [Wallet & funding](/concepts/wallet-and-funding).
+    We approve your account. Your first production deposit must be at least $100.00 (10,000 cents). See [Wallet & funding](/concepts/wallet-and-funding).
   </Step>
   <Step title="Create production credentials">
     Turn on two-step login in the dashboard, then create an `exr_live_` key and set a production webhook URL (it must use `https`).

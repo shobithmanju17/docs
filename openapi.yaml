@@ -3,7 +3,7 @@ info:
   title: EngageX Pay Rewards API
   version: "1"
   description: |
-    Reseller API for buying digital gift cards. Fund a USD wallet with EngageX Pay, quote a product, place an
+    Reseller API for buying digital gift cards. Fund your USD wallet, quote a product, place an
     order, and fetch the gift card codes once the order is delivered.
 
     **Money** is US dollars in integer cents (`9700` = $97.00). **Times** are ISO 8601 UTC. **Ids** are UUIDs.
@@ -28,7 +28,7 @@ servers:
     variables:
       baseUrl:
         default: https://api.example.com
-        description: Your EngageX Pay API address
+        description: Your EngageX Pay Rewards API address
 security:
   - apiKey: []
 tags:

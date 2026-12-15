@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "EngageX Pay Rewards API",
-  "description": "Buy digital gift cards through one API, paid from a USD wallet you fund with EngageX Pay.",
+  "description": "Buy digital gift cards through one API, paid from your EngageX Pay Rewards USD wallet.",
   "colors": {
     "primary": "#C8A96A",
     "light": "#C8A96A",
@@ -72,33 +72,12 @@
       "display": "simple"
     }
   },
-  "navbar": {
-    "links": [
-      {
-        "label": "engagexpay.com",
-        "href": "https://www.engagexpay.com/"
-      }
-    ]
-  },
   "contextual": {
     "options": [
       "copy",
       "view",
       "chatgpt",
       "claude"
-    ]
-  },
-  "footer": {
-    "links": [
-      {
-        "header": "EngageX Pay",
-        "items": [
-          {
-            "label": "Website",
-            "href": "https://www.engagexpay.com/"
-          }
-        ]
-      }
     ]
   }
 }
