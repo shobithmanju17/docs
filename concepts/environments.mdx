@@ -60,7 +60,7 @@ Send the `X-Sandbox-Scenario` header on `POST /v1/orders`:
 | `success` (default) | Delivered within a few seconds |
 | `delayed` | Stays `pending` at first, then delivered on our next status check (within about a minute) |
 | `timeout` | The first answer is lost on our side; we find the order and deliver it (within about a minute) |
-| `partial` | One card fewer than ordered is delivered: `partially_delivered`, and the missing card is returned to your wallet |
+| `partial` | One card fewer than ordered is delivered: `partially_delivered`, and the missing card is returned to your wallet. Order 2 or more cards to see this: with quantity 1, no card is delivered and the order ends `failed`, with the whole amount returned |
 | `fail` | The order can't be completed: `failed`, and the whole amount is returned to your wallet |
 
 ```bash
