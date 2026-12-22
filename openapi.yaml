@@ -57,7 +57,12 @@ paths:
       tags: [Catalog]
       operationId: listCatalog
       summary: List products
-      description: Products you can buy, sorted by brand then face value, with your price.
+      description: |
+        Products you can buy, sorted by brand then smallest amount, with your prices.
+
+        A `FIXED` product is sold at the amounts listed in `amounts`, each with your price. A `VARIABLE`
+        product takes any amount from `minCents` to `maxCents` in steps of `amountStepCents` (whole dollars);
+        send the amount you want as `amountCents` in a quote to get its exact price.
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/size"
@@ -73,14 +78,50 @@ paths:
                   - id: c44663bd-fa76-49b7-8cb9-76f413510227
                     brand: Amazon.com
                     region: US
-                    denominationCents: 10000
-                    priceCents: 9700
                     currency: USD
+                    amountType: FIXED
+                    minCents: 2500
+                    maxCents: 10000
+                    amountStepCents: null
+                    amounts:
+                      - amountCents: 2500
+                        priceCents: 2425
+                      - amountCents: 10000
+                        priceCents: 9700
+                    denominationCents: 2500
+                    priceCents: 2425
+                    imageUrl: https://images.example.com/amazon.png
+                    subCategory: Shopping
+                    description: Shop millions of items at Amazon.com.
+                    howToUse: Go to amazon.com/redeem and enter the claim code.
                     redemptionTerms: Redeem at amazon.com/redeem. No expiry.
+                    validityMonths: null
+                    redemptionMode: ONLINE
+                    deliveryType: REALTIME
+                    expectedDeliveryMinutes: 5
+                  - id: 5b0e8f3a-2c71-4d0e-9a55-3f1c8e2d7b64
+                    brand: Target
+                    region: US
+                    currency: USD
+                    amountType: VARIABLE
+                    minCents: 1000
+                    maxCents: 50000
+                    amountStepCents: 100
+                    amounts: null
+                    denominationCents: 1000
+                    priceCents: 970
+                    imageUrl: https://images.example.com/target.png
+                    subCategory: Shopping
+                    description: Use in Target stores and on target.com.
+                    howToUse: Show the code at checkout or enter it on target.com.
+                    redemptionTerms: Not redeemable for cash except where required by law.
+                    validityMonths: 12
+                    redemptionMode: ONLINE_OR_OFFLINE
+                    deliveryType: REALTIME
                     expectedDeliveryMinutes: 5
                 page: 0
                 size: 2
-                total: 1
+                total: 2
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -99,9 +140,19 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/QuoteRequest"
-            example:
-              skuId: c44663bd-fa76-49b7-8cb9-76f413510227
-              quantity: 2
+            examples:
+              fixed:
+                summary: A FIXED product
+                value:
+                  skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                  amountCents: 10000
+                  quantity: 2
+              variable:
+                summary: A VARIABLE product, $37
+                value:
+                  skuId: 5b0e8f3a-2c71-4d0e-9a55-3f1c8e2d7b64
+                  amountCents: 3700
+                  quantity: 1
       responses:
         "201":
           description: Quote created
@@ -112,20 +163,21 @@ paths:
               example:
                 quoteId: 20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca
                 skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                amountCents: 10000
                 quantity: 2
                 unitPriceCents: 9700
                 totalCents: 19400
                 currency: USD
                 expiresAt: "2026-12-14T10:33:50.393882Z"
         "400":
-          description: "`invalid_quantity`, `validation_error` or `invalid_request`"
+          description: "`invalid_quantity`, `amount_required`, `invalid_amount`, `validation_error` or `invalid_request`"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
-                error: invalid_quantity
-                message: quantity must be between 1 and 10
+                error: invalid_amount
+                message: amountCents must be from 1000 to 50000 in steps of 100
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -190,6 +242,7 @@ paths:
                 id: 3c3a4035-1805-47a0-b7b2-6032b160764a
                 status: pending
                 skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                amountCents: 10000
                 quantity: 2
                 deliveredQuantity: 0
                 unitPriceCents: 9700
@@ -321,6 +374,7 @@ paths:
                   - id: 3c3a4035-1805-47a0-b7b2-6032b160764a
                     status: delivered
                     skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    amountCents: 10000
                     quantity: 2
                     deliveredQuantity: 2
                     unitPriceCents: 9700
@@ -367,6 +421,7 @@ paths:
                     id: 3c3a4035-1805-47a0-b7b2-6032b160764a
                     status: delivered
                     skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    amountCents: 10000
                     quantity: 2
                     deliveredQuantity: 2
                     unitPriceCents: 9700
@@ -382,6 +437,7 @@ paths:
                     id: de5c1c47-a187-4139-8848-faf1585d8be8
                     status: partially_delivered
                     skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    amountCents: 10000
                     quantity: 3
                     deliveredQuantity: 2
                     unitPriceCents: 9700
@@ -397,6 +453,7 @@ paths:
                     id: ec5e110a-1a95-4b62-a787-02215555ad9f
                     status: failed
                     skuId: c44663bd-fa76-49b7-8cb9-76f413510227
+                    amountCents: 10000
                     quantity: 1
                     deliveredQuantity: 0
                     unitPriceCents: 9700
@@ -682,6 +739,7 @@ components:
             - invalid_scenario
             - invalid_status
             - invalid_range
+            - amount_required
             - invalid_amount
             - unauthorized
             - invalid_api_key
@@ -749,21 +807,90 @@ components:
           type: string
         region:
           type: string
-        denominationCents:
-          type: integer
-          format: int64
-          description: Face value of one card
-        priceCents:
-          type: integer
-          format: int64
-          description: Your price for one card today. A quote locks it.
         currency:
           type: string
           enum: [USD]
+        amountType:
+          type: string
+          enum: [FIXED, VARIABLE]
+          description: |
+            `FIXED`: buy one of the amounts in `amounts`. `VARIABLE`: any amount from `minCents` to `maxCents`
+            in steps of `amountStepCents`.
+        minCents:
+          type: integer
+          format: int64
+          description: Smallest face value you can buy
+        maxCents:
+          type: integer
+          format: int64
+          description: Largest face value you can buy
+        amountStepCents:
+          type: integer
+          format: int64
+          nullable: true
+          description: "`VARIABLE` only: amounts go up in these steps (100 = whole dollars). Null for `FIXED`."
+        amounts:
+          type: array
+          nullable: true
+          description: "`FIXED` only: every amount you can buy, with your price today. Null for `VARIABLE`."
+          items:
+            type: object
+            properties:
+              amountCents:
+                type: integer
+                format: int64
+                description: Face value of one card
+              priceCents:
+                type: integer
+                format: int64
+                description: Your price for one card at this amount today. A quote locks it.
+        denominationCents:
+          type: integer
+          format: int64
+          description: Same as `minCents`. Kept for existing integrations.
+        priceCents:
+          type: integer
+          format: int64
+          description: |
+            Your price today for one card at `minCents`. For other amounts use `amounts` (`FIXED`) or a quote
+            (`VARIABLE`). A quote locks the price.
+        imageUrl:
+          type: string
+          nullable: true
+          description: Card image
+        subCategory:
+          type: string
+          nullable: true
+          description: Such as Food and Beverage, Shopping or Gaming
+        description:
+          type: string
+          nullable: true
+          description: Plain text
+        howToUse:
+          type: string
+          nullable: true
+          description: How the card holder redeems the code. Plain text.
         redemptionTerms:
           type: string
+          nullable: true
+          description: Terms and conditions. Plain text.
+        validityMonths:
+          type: integer
+          nullable: true
+          description: How long the card is valid. Null means it doesn't expire.
+        redemptionMode:
+          type: string
+          nullable: true
+          enum: [ONLINE, OFFLINE, ONLINE_OR_OFFLINE]
+          description: Where the card can be used
+        deliveryType:
+          type: string
+          nullable: true
+          enum: [REALTIME, DELAYED]
+          description: "`REALTIME` cards usually arrive within minutes; `DELAYED` cards can take up to a few days."
         expectedDeliveryMinutes:
           type: integer
+          description: Usual time to deliver
     CatalogPage:
       type: object
       properties:
@@ -785,6 +912,13 @@ components:
         skuId:
           type: string
           format: uuid
+        amountCents:
+          type: integer
+          format: int64
+          description: |
+            Face value of one card. Required for a `VARIABLE` product (from `minCents` to `maxCents`, in steps
+            of `amountStepCents`) and for a `FIXED` product with more than one amount (one of `amounts`). Can
+            be left out when the product has a single amount. Whole numbers only.
         quantity:
           type: integer
           minimum: 1
@@ -798,6 +932,10 @@ components:
         skuId:
           type: string
           format: uuid
+        amountCents:
+          type: integer
+          format: int64
+          description: Face value of one card
         quantity:
           type: integer
         unitPriceCents:
@@ -837,6 +975,10 @@ components:
         skuId:
           type: string
           format: uuid
+        amountCents:
+          type: integer
+          format: int64
+          description: Face value of one card
         quantity:
           type: integer
         deliveredQuantity:

@@ -55,10 +55,25 @@ export API_KEY="exr_test_..."                 # your sandbox key, from step 1
           "id": "c44663bd-fa76-49b7-8cb9-76f413510227",
           "brand": "Amazon.com",
           "region": "US",
-          "denominationCents": 10000,
-          "priceCents": 9700,
           "currency": "USD",
+          "amountType": "FIXED",
+          "minCents": 2500,
+          "maxCents": 10000,
+          "amountStepCents": null,
+          "amounts": [
+            { "amountCents": 2500, "priceCents": 2425 },
+            { "amountCents": 10000, "priceCents": 9700 }
+          ],
+          "denominationCents": 2500,
+          "priceCents": 2425,
+          "imageUrl": "https://images.example.com/amazon.png",
+          "subCategory": "Shopping",
+          "description": "Shop millions of items at Amazon.com.",
+          "howToUse": "Go to amazon.com/redeem and enter the claim code.",
           "redemptionTerms": "Redeem at amazon.com/redeem. No expiry.",
+          "validityMonths": null,
+          "redemptionMode": "ONLINE",
+          "deliveryType": "REALTIME",
           "expectedDeliveryMinutes": 5
         }
       ],
@@ -68,23 +83,24 @@ export API_KEY="exr_test_..."                 # your sandbox key, from step 1
     }
     ```
 
-    This product is a $100 card (`denominationCents: 10000`) that costs you $97.00 (`priceCents: 9700`). Note its `id`: you'll quote it next.
+    This is a `FIXED` product: you can buy a $25 or a $100 card. The $100 card (`amountCents: 10000`) costs you $97.00 (`priceCents: 9700`). A `VARIABLE` product instead takes any amount from `minCents` to `maxCents` in steps of `amountStepCents` (whole dollars), and a quote gives its exact price. Note the `id`: you'll quote it next.
   </Step>
 
   <Step title="Get a quote">
-    Ask for a quote for 2 cards. A quote locks the price for **5 minutes**.
+    Ask for a quote for 2 cards of $100. `amountCents` is the face value of one card; you can leave it out only when a product has a single amount. A quote locks the price for **5 minutes**.
 
     ```bash
     curl -X POST "$BASE_URL/v1/quotes" \
       -H "Authorization: Bearer $API_KEY" \
       -H "Content-Type: application/json" \
-      -d '{"skuId": "c44663bd-fa76-49b7-8cb9-76f413510227", "quantity": 2}'
+      -d '{"skuId": "c44663bd-fa76-49b7-8cb9-76f413510227", "amountCents": 10000, "quantity": 2}'
     ```
 
     ```json Response (201)
     {
       "quoteId": "20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca",
       "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+      "amountCents": 10000,
       "quantity": 2,
       "unitPriceCents": 9700,
       "totalCents": 19400,
@@ -112,6 +128,7 @@ export API_KEY="exr_test_..."                 # your sandbox key, from step 1
       "id": "3c3a4035-1805-47a0-b7b2-6032b160764a",
       "status": "pending",
       "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+      "amountCents": 10000,
       "quantity": 2,
       "deliveredQuantity": 0,
       "unitPriceCents": 9700,
@@ -141,6 +158,7 @@ export API_KEY="exr_test_..."                 # your sandbox key, from step 1
       "id": "3c3a4035-1805-47a0-b7b2-6032b160764a",
       "status": "delivered",
       "skuId": "c44663bd-fa76-49b7-8cb9-76f413510227",
+      "amountCents": 10000,
       "quantity": 2,
       "deliveredQuantity": 2,
       "unitPriceCents": 9700,
