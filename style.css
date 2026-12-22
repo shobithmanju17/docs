@@ -13,3 +13,8 @@
 [data-component-item="docs-table"] {
   border-color: #2C2A26;
 }
+/* Mintlify's sidebar scroll fade starts from the page background (#0D0D0D, docs.json), which is darker than
+   our sidebar panel above, so it showed as a band under the header. Start it from the panel colour instead. */
+[data-layout-item="sidebar"] .bg-linear-to-b {
+  background-image: linear-gradient(to bottom, #141414, rgba(20, 20, 20, 0));
+}

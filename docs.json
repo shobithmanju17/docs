@@ -4,9 +4,9 @@
   "name": "EngageX Pay Rewards API",
   "description": "Buy digital gift cards through one API, paid from your EngageX Pay Rewards USD wallet.",
   "colors": {
-    "primary": "#C8A96A",
-    "light": "#C8A96A",
-    "dark": "#9A7B3C"
+    "primary": "#C2A577",
+    "light": "#DBC087",
+    "dark": "#AB8D60"
   },
   "appearance": {
     "default": "dark",
@@ -32,8 +32,8 @@
   },
   "favicon": "/logo/favicon.png",
   "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg",
+    "light": "/logo/EngageXPay_Logo_WhiteBG_SVG.svg",
+    "dark": "/logo/EngageXPay_Logo_WhiteBG_SVG.svg",
     "href": "/"
   },
   "navigation": {
@@ -75,9 +75,7 @@
   "contextual": {
     "options": [
       "copy",
-      "view",
-      "chatgpt",
-      "claude"
+      "view"
     ]
   }
 }
