@@ -116,7 +116,7 @@ paths:
                 unitPriceCents: 9700
                 totalCents: 19400
                 currency: USD
-                expiresAt: "2026-12-14T10:33:50.393882500Z"
+                expiresAt: "2026-12-14T10:33:50.393882Z"
         "400":
           description: "`invalid_quantity`, `validation_error` or `invalid_request`"
           content:
@@ -198,7 +198,7 @@ paths:
                 refundedCents: 0
                 currency: USD
                 resellerReference: INV-1042
-                createdAt: "2026-12-14T10:28:50.431407900Z"
+                createdAt: "2026-12-14T10:28:50.431407Z"
                 completedAt: null
         "200":
           description: Repeat of an earlier request with the same Idempotency-Key and body. The original order, with its current status.
@@ -329,7 +329,7 @@ paths:
                     refundedCents: 0
                     currency: USD
                     resellerReference: INV-1042
-                    createdAt: "2026-12-14T10:28:50.431408Z"
+                    createdAt: "2026-12-14T10:28:50.431407Z"
                     completedAt: "2026-12-14T10:28:50.504813Z"
                 page: 0
                 size: 1
@@ -375,7 +375,7 @@ paths:
                     refundedCents: 0
                     currency: USD
                     resellerReference: INV-1042
-                    createdAt: "2026-12-14T10:28:50.431408Z"
+                    createdAt: "2026-12-14T10:28:50.431407Z"
                     completedAt: "2026-12-14T10:28:50.504813Z"
                 partially_delivered:
                   value:
@@ -463,7 +463,7 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: not_ready
-                message: order has no issued credentials (status pending)
+                message: order has no codes (status pending)
         "410":
           description: "`codes_deleted`: the retention period has passed"
           content:
@@ -530,6 +530,7 @@ paths:
                     reference: null
                     createdAt: "2026-12-14T10:28:50.614238Z"
                 page: 0
+                size: 2
                 total: 9
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -959,6 +960,8 @@ components:
             $ref: "#/components/schemas/Transaction"
         page:
           type: integer
+        size:
+          type: integer
         total:
           type: integer
           format: int64
@@ -994,7 +997,7 @@ components:
       example:
         id: 2a40e9ea-352e-4fda-8ea9-004d60b8077e
         type: order.delivered
-        createdAt: "2026-12-14T10:28:50.517968700Z"
+        createdAt: "2026-12-14T10:28:50.517968Z"
         data:
           orderId: 3c3a4035-1805-47a0-b7b2-6032b160764a
           resellerReference: INV-1042

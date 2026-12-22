@@ -30,9 +30,9 @@ There's no event for `pending`: every order you place starts `pending`.
 ```http
 POST /your/webhook/path
 Content-Type: application/json
-EngageX-Signature: t=1797244131,v1=1ae478a26a4a38a36f8adfdd327846c47e8a86470033c2728b8b4089fd7c3e90
+EngageX-Signature: t=1797244131,v1=327064ff91f6308a29bfed897d4a61e75b39094578f453729caeb48bb0e68b95
 
-{"id":"2a40e9ea-352e-4fda-8ea9-004d60b8077e","type":"order.delivered","createdAt":"2026-12-14T10:28:50.517968700Z","data":{"orderId":"3c3a4035-1805-47a0-b7b2-6032b160764a","resellerReference":"INV-1042","status":"delivered","quantity":2,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":0}}
+{"id":"2a40e9ea-352e-4fda-8ea9-004d60b8077e","type":"order.delivered","createdAt":"2026-12-14T10:28:50.517968Z","data":{"orderId":"3c3a4035-1805-47a0-b7b2-6032b160764a","resellerReference":"INV-1042","status":"delivered","quantity":2,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":0}}
 ```
 
 The signature above was made with the secret `whsec_example`, so you can test your check against it.
@@ -59,7 +59,7 @@ The signature above was made with the secret `whsec_example`, so you can test yo
 For example, 3 ordered and 2 delivered, at $97.00 each: $194.00 (19,400 cents) charged for the 2 delivered cards, and $97.00 (9,700 cents) returned for the 1 that wasn't.
 
 ```json
-{"id":"97134bc5-738b-479b-9898-878039d0c5e5","type":"order.partially_delivered","createdAt":"2026-12-14T10:28:50.578706100Z","data":{"orderId":"de5c1c47-a187-4139-8848-faf1585d8be8","resellerReference":null,"status":"partially_delivered","quantity":3,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":9700}}
+{"id":"97134bc5-738b-479b-9898-878039d0c5e5","type":"order.partially_delivered","createdAt":"2026-12-14T10:28:50.578706Z","data":{"orderId":"de5c1c47-a187-4139-8848-faf1585d8be8","resellerReference":null,"status":"partially_delivered","quantity":3,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":9700}}
 ```
 
 `data` for `wallet.low_balance` has `availableCents` (your available balance after the order) and `thresholdCents` (your alert level).
