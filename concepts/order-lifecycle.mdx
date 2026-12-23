@@ -1,15 +1,15 @@
 ---
 title: "Order lifecycle"
-description: "Every order starts pending and ends delivered, partially_delivered or failed. Here's what each means for your money and codes."
+description: "Orders start pending and end in one of three final statuses."
 ---
 
 ## Statuses
 
-| `status` | Meaning | Final? | Codes? |
+| `status` | Meaning | Final | Codes |
 |---|---|---|---|
 | `pending` | Accepted, money reserved, not finished yet | no | no |
 | `delivered` | Every card delivered | yes | yes |
-| `partially_delivered` | Some cards delivered; the rest were not charged | yes | yes, for the delivered cards |
+| `partially_delivered` | Some cards delivered; the rest were not charged | yes | for the delivered cards |
 | `failed` | No cards delivered; nothing was charged | yes | no |
 
 ```text
@@ -22,7 +22,7 @@ description: "Every order starts pending and ends delivered, partially_delivered
               delivered      partially_delivered          failed
 ```
 
-An order only moves from `pending` to one of the three final statuses. A final status never changes.
+An order moves only from `pending` to one final status. A final status never changes. Each final status has a [webhook event](/concepts/webhooks#events).
 
 ## What happens to your money
 
@@ -32,7 +32,7 @@ An order only moves from `pending` to one of the three final statuses. A final s
 | `partially_delivered` | `unitPriceCents` × `deliveredQuantity` | the undelivered cards |
 | `failed` | 0 | the whole total |
 
-For example, 3 cards at $97.00 reserve $291.00 (29,100 cents). If 2 are delivered, the order is `partially_delivered`: $194.00 (19,400 cents) is charged and $97.00 (9,700 cents) goes back to your available balance.
+3 cards at $97.00 reserve $291.00 (29,100 cents). With 2 delivered, the order is `partially_delivered`: $194.00 (19,400 cents) is charged and $97.00 (9,700 cents) goes back to available.
 
 ```json A partly delivered order
 {
@@ -53,31 +53,29 @@ For example, 3 cards at $97.00 reserve $291.00 (29,100 cents). If 2 are delivere
 }
 ```
 
-The charge and the return happen in the same moment the order becomes final. Each final status sends one webhook: `order.delivered`, `order.partially_delivered` or `order.failed`.
-
 ## How long pending lasts
 
-`pending` usually lasts less than the product's `expectedDeliveryMinutes` from the catalog. Some orders take longer, in rare cases days. Your money stays reserved meanwhile, and the order always ends in a final status.
+`pending` usually lasts less than the product's `expectedDeliveryMinutes` from the catalog. Some orders take longer, in rare cases days. The money stays reserved meanwhile, and the order always ends in a final status.
 
 ### When an order is held on our side
 
-A delay on our side doesn't fail your order. It holds it `pending`:
+A delay on our side holds the order `pending` instead of failing it. The money stays reserved.
 
-- **A temporary issue on our side** (a timeout, an error, or a "try later" answer): the order stays `pending`, the money stays reserved, and we keep retrying.
-- **Ordering is paused on our side:** your order still doesn't fail. It stays `pending` and the money stays reserved until we can complete your order. This needs a person on our side, so it can take longer. Meanwhile new orders get `blocked` with reason `ordering_paused`.
-- **Cards delivered but codes not yet ready:** an order becomes `delivered` or `partially_delivered` only when we hold a code for every card counted in `deliveredQuantity`. Until then it stays `pending`.
+| Cause | What happens |
+|---|---|
+| A temporary issue: a timeout, an error or a "try later" answer | We keep retrying |
+| Ordering is paused | The order waits until we can complete it. This needs a person on our side, so it can take longer. New orders get `blocked` with reason `ordering_paused` meanwhile |
+| Cards delivered, codes not all ready | The order becomes `delivered` or `partially_delivered` only when we hold a code for every card counted in `deliveredQuantity` |
 
-<Tip>
-  Treat `pending` as "money held, answer coming". Don't cancel or re-place an order because it's still pending; wait for the webhook, or check `GET /v1/orders/{id}`.
-</Tip>
+Don't cancel or re-place an order because it is still `pending`. Wait for the webhook, or check `GET /v1/orders/{id}`.
 
 ## After an order is final
 
-We may refund part of a final order later, for example for a card that turns out to be faulty. That shows as `refundedCents` on the order and a `REFUND` line in your [wallet history](/concepts/wallet-and-funding#wallet-history). The status stays the same.
+We may refund part of a final order later, for example for a card that turns out to be faulty. It shows as `refundedCents` on the order and a `REFUND` line in your [wallet history](/concepts/wallet-and-funding#wallet-history). The status stays the same.
 
 ## Fetching codes
 
-Codes are available for `delivered` and `partially_delivered` orders, one per delivered card:
+`GET /v1/orders/{id}/fulfillment` returns one item per delivered card, for `delivered` and `partially_delivered` orders. Only the reseller that placed the order, with a key of the same environment, can fetch them, as often as needed.
 
 ```bash
 curl "$BASE_URL/v1/orders/3c3a4035-1805-47a0-b7b2-6032b160764a/fulfillment" \
@@ -87,14 +85,14 @@ curl "$BASE_URL/v1/orders/3c3a4035-1805-47a0-b7b2-6032b160764a/fulfillment" \
 | Error | When |
 |---|---|
 | `not_ready` (409) | The order is `pending` or `failed`, so there are no codes |
-| `codes_deleted` (410) | Codes are kept for a limited time after an order finishes, then deleted. We tell you the period. |
+| `codes_deleted` (410) | The codes were deleted after the retention period. We tell you the period. |
 | `not_found` (404) | Unknown order, or not yours |
 
-Only the reseller that placed the order, using a key of the same environment, can fetch its codes. You can fetch them as often as you need. The response has `Cache-Control: no-store`; don't cache it, don't log codes, and store them encrypted.
+The response has `Cache-Control: no-store`. Don't cache it, don't log codes or put them in URLs, and store them encrypted. Fetch and store codes when the order's webhook arrives.
 
 ## Finding orders
 
-`GET /v1/orders` lists your orders in the key's environment, newest first. Filter by `status`, a `from`/`to` time range, or your exact `resellerReference`. Codes are never included in the list.
+`GET /v1/orders` lists your orders in the key's environment, newest first. Filters: `status`, a `from`/`to` time range, and your exact `resellerReference`. The list never includes codes.
 
 ```bash
 curl "$BASE_URL/v1/orders?status=pending&from=2026-12-01T00:00:00Z" \

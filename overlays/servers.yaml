@@ -11,5 +11,5 @@ actions:
   - target: $
     update:
       servers:
-        - url: https://api.example.com
+        - url: https://your-api-address
           description: Placeholder. Your real API address is sent when your account is set up.

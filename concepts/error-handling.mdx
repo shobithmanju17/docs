@@ -1,11 +1,9 @@
 ---
 title: "Error handling"
-description: "Every error has the same shape. Branch on error, and on reason for blocked orders."
+description: "Branch on error, and on reason for blocked orders."
 ---
 
 ## The error shape
-
-Every error has the same JSON body:
 
 ```json
 {"error": "insufficient_funds", "message": "available balance does not cover this order"}
@@ -13,7 +11,7 @@ Every error has the same JSON body:
 
 - `error` is a fixed code. Write your logic against it.
 - `message` is for people. Its wording can change; don't parse it.
-- `blocked` errors also have a `reason` field with a fixed code.
+- `blocked` errors also have `reason`, a fixed code.
 
 ```json
 {"error": "blocked", "reason": "over_order_limit", "message": "the order total is above your per-order limit"}
@@ -29,14 +27,16 @@ Every error has the same JSON body:
 | 400 | `invalid_idempotency_key` | `Idempotency-Key` is empty or longer than 64 characters | Fix it |
 | 400 | `invalid_reference` | `resellerReference` is longer than 100 characters | Shorten it |
 | 400 | `invalid_quantity` | Quantity is not 1 to 10 | Fix it |
-| 400 | `invalid_scenario` | Unknown `X-Sandbox-Scenario` value (sandbox) | Use a listed value |
+| 400 | `invalid_scenario` | Unknown `X-Sandbox-Scenario` value (sandbox) | Use a [listed value](/concepts/environments#choose-how-a-sandbox-order-turns-out) |
 | 400 | `invalid_status` | Unknown `status` filter | Use a listed value |
 | 400 | `invalid_range` | `from` is not before `to` | Fix the range |
 | 400 | `amount_required` | Quote without `amountCents` for a product with more than one amount | Send `amountCents` |
-| 400 | `invalid_amount` | Quote `amountCents` the product doesn't sell (see `amounts`, or `minCents`, `maxCents` and `amountStepCents` in the catalog), or a sandbox deposit over $10,000 (1,000,000 cents) | Fix the amount |
+| 400 | `invalid_amount` | Quote `amountCents` the product doesn't sell (see `amounts`, or `minCents`, `maxCents` and `amountStepCents` in the catalog), or a sandbox deposit over the [per-call cap](/concepts/environments#the-sandbox) | Fix the amount |
 | 401 | `unauthorized` | No API key | Send `Authorization: Bearer <key>` |
 | 401 | `invalid_api_key` | Key wrong or revoked | Check the key |
-| 403 | `blocked` | The order isn't allowed; the cause is in `reason` | See below |
+| 403 | `https_required` | The API was called over plain `http` | Use `https` and replace the key ([details](/#base-url-and-transport)) |
+| 403 | `ip_not_allowed` | A production key used from an IP address that isn't on its [list](/concepts/environments#allowed-ip-addresses) | Call from a listed address, or ask us to add this one |
+| 403 | `blocked` | The order isn't allowed; the cause is in `reason` | See [Blocked orders](#blocked-orders) |
 | 403 | `sandbox_only` | Sandbox deposit with a production key | Use a sandbox key |
 | 404 | `not_found` | Unknown product, quote or order, or one that isn't yours | Check the id and the key's environment |
 | 404 | `request_error` | Unknown path | Check the path |
@@ -45,14 +45,14 @@ Every error has the same JSON body:
 | 409 | `quote_already_used` | The quote already has an order | Get a new quote |
 | 409 | `not_ready` | Codes asked for before delivery, or for a failed order | Wait for a final status |
 | 410 | `codes_deleted` | Codes were deleted after the retention period | None; keep codes when you get them |
-| 422 | `quote_expired` | The quote is more than 5 minutes old | Get a new quote |
+| 422 | `quote_expired` | The quote is past its `expiresAt` | Get a new quote |
 | 422 | `insufficient_funds` | Available balance is less than the order total | Add funds |
 | 429 | `rate_limited` | Too many requests | Wait `Retry-After` seconds |
-| 500 | `internal_error` | Our fault | Retry later; for orders, retry with the same `Idempotency-Key` |
+| 500 | `internal_error` | Our fault | Retry later; for orders, with the same `Idempotency-Key` |
 
 ## Blocked orders
 
-A `blocked` order creates nothing and reserves nothing. Branch on `reason`:
+A `blocked` order creates nothing and reserves nothing.
 
 | `reason` | Meaning | What to do |
 |---|---|---|
@@ -61,12 +61,12 @@ A `blocked` order creates nothing and reserves nothing. Branch on `reason`:
 | `reseller_suspended` | Your account is suspended | Contact us |
 | `reseller_not_approved` | Production orders need an approved account | Wait for approval; use the sandbox meanwhile |
 | `sku_disabled` | The product can't be ordered right now | Try another product, or later |
-| `ordering_paused` | Ordering is paused; try again later | Retry later with a new quote if this one expires |
-| `ordering_unavailable` | Production ordering isn't available yet; retry later | Retry later |
+| `ordering_paused` | Ordering is paused | Retry later, with a new quote if this one expires |
+| `ordering_unavailable` | Production ordering isn't available yet | Retry later |
 
-Your per-order and daily limits are agreed when your account is opened. New accounts start with lower limits for their first 30 days.
+Per-order and daily limits are agreed when your account is opened. New accounts start with lower limits for their first 30 days.
 
-A suspended account can't place orders, but its keys keep working for reading orders, the wallet and transactions, and for fetching codes of orders already paid for.
+A suspended account can't place orders. Its keys keep working for reading orders, the wallet and transactions, and for fetching codes of orders already paid for.
 
 ## Handling errors in code
 
@@ -104,7 +104,3 @@ switch (err.error) {
     // fix the request; log err.error and err.message
 }
 ```
-
-<Tip>
-  After a timeout or a `5xx`, always retry `POST /v1/orders` with the **same** `Idempotency-Key`. A new key could buy the same cards twice.
-</Tip>
