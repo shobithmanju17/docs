@@ -20,6 +20,8 @@ Keys are listed in the dashboard under **API keys**. The full key is shown once.
 
 A revoked key is refused from the next request.
 
+Keep keys on your server. Never put one in a web page, mobile app or anything a customer can download.
+
 ### Allowed IP addresses
 
 We can limit a production key to your servers' IP addresses: up to 20 per key, IPv4 or IPv6, single addresses or ranges such as `203.0.113.0/24`. Send them before the key is issued or at any time later. A call from any other address gets `403 ip_not_allowed`, and the message names the address we saw. Send a new address before you switch to it.

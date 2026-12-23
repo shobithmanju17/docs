@@ -25,7 +25,7 @@ servers:
     description: Sent to you when your account is set up. Sandbox and production use the same address.
     variables:
       baseUrl:
-        default: https://api.example.com
+        default: https://your-api-address
         description: Your EngageX Pay Rewards API address
 security:
   - apiKey: []
@@ -663,7 +663,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: "exr_test_... (sandbox) or exr_live_... (production)"
-      description: "`Authorization: Bearer <key>`. A key is shown once ([API keys](/concepts/environments#api-keys))."
+      description: "`Authorization: Bearer <key>`. Sandbox keys are created in the dashboard; production keys are issued by EngageX and collected in the dashboard. A key is shown once ([API keys](/concepts/environments#api-keys))."
   parameters:
     page:
       name: page

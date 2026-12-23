@@ -12,6 +12,16 @@ description: "Orders start pending and end in one of three final statuses."
 | `partially_delivered` | Some cards delivered; the rest were not charged | yes | for the delivered cards |
 | `failed` | No cards delivered; nothing was charged | yes | no |
 
+```text
+            POST /v1/orders
+                  │
+                  ▼
+              pending ───────────────┬──────────────────────┐
+                  │                  │                      │
+                  ▼                  ▼                      ▼
+              delivered      partially_delivered          failed
+```
+
 An order moves only from `pending` to one final status. A final status never changes. Each final status has a [webhook event](/concepts/webhooks#events).
 
 ## What happens to your money
