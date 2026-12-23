@@ -35,6 +35,12 @@ The EngageX Pay Rewards API lets you sell digital gift cards without dealing wit
 
 **Base URL.** We send you the API address when your account is set up. Sandbox and production use the same address; your API key decides which one you're working in. These docs write it as `$BASE_URL`.
 
+**HTTPS only.** Every API call must use `https`. A plain `http` call to `/v1` is refused, not redirected: you get `403` and the connection is closed.
+
+```json
+{"error": "https_required", "message": "use https; treat any API key sent over plain http as exposed and replace it"}
+```
+
 **Format.** Requests and responses are JSON (`Content-Type: application/json`). Field names are camelCase.
 
 **Times** are ISO 8601 in UTC, for example `2026-12-14T10:28:50.431407Z`. **Ids** are UUIDs.
