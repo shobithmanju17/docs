@@ -3,20 +3,18 @@ info:
   title: EngageX Pay Rewards API
   version: "1"
   description: |
-    Reseller API for buying digital gift cards. Fund your USD wallet, quote a product, place an
-    order, and fetch the gift card codes once the order is delivered.
+    Reseller API for buying digital gift cards from a prepaid USD wallet: quote, order, then fetch the codes
+    once the order is delivered.
 
-    **Money** is US dollars in integer cents (`9700` = $97.00). **Times** are ISO 8601 UTC. **Ids** are UUIDs.
+    **Money:** US dollars in integer cents (`9700` = $97.00). **Times:** ISO 8601 UTC. **Ids:** UUIDs.
 
-    **Environments.** Sandbox and production share one base URL. A key starting `exr_test_` works in the
-    sandbox (test money, simulated orders); `exr_live_` works in production. Each environment has its own
-    wallet, orders and webhooks.
+    **Environments:** one base URL. `exr_test_` keys work in the sandbox (test money, simulated orders),
+    `exr_live_` keys in production. Each environment has its own wallet, orders and webhooks.
 
-    **Errors** always look like `{"error": "<code>", "message": "<text>"}`. Code against `error`. A
-    `blocked` error also has `reason`, a fixed code for the cause.
+    **Errors:** `{"error": "<code>", "message": "<text>"}`. Code against `error`. `blocked` adds `reason`,
+    a fixed code for the cause.
 
-    **Webhooks** (order final, low balance) are described in the `Webhooks` section below and in the
-    written guide.
+    **Webhooks** (order final, low balance): see the `Webhooks` tag and the written guide.
 
     **Rate limits:** `POST /v1/orders` 30 per minute per key; other `/v1` calls 120 per minute per key; 360 per
     minute per IP address. Over a limit: `429` with `Retry-After` (seconds).
@@ -40,7 +38,7 @@ tags:
   - name: Sandbox
   - name: Webhooks
     description: |
-      We `POST` JSON to the URL you set in the dashboard (one per environment) when an order becomes final
+      `POST` with a JSON body to the URL set in the dashboard (one per environment) when an order becomes final
       (`order.delivered`, `order.partially_delivered`, `order.failed`) and when an order takes your available
       balance below your alert level (`wallet.low_balance`).
 
@@ -58,11 +56,11 @@ paths:
       operationId: listCatalog
       summary: List products
       description: |
-        Products you can buy, sorted by brand then smallest amount, with your prices.
+        Products you can buy, with your prices, sorted by brand, then smallest amount.
 
-        A `FIXED` product is sold at the amounts listed in `amounts`, each with your price. A `VARIABLE`
-        product takes any amount from `minCents` to `maxCents` in steps of `amountStepCents` (whole dollars);
-        send the amount you want as `amountCents` in a quote to get its exact price.
+        `FIXED`: sold at the amounts in `amounts`, each with your price. `VARIABLE`: any amount from `minCents`
+        to `maxCents` in steps of `amountStepCents` (whole dollars); send it as `amountCents` in a quote to get
+        the exact price.
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/size"
@@ -134,8 +132,7 @@ paths:
       operationId: createQuote
       summary: Get a quote
       description: |
-        Locks the price for 5 minutes. A quote can be used for one order. Getting a quote reserves no money and
-        doesn't check your balance.
+        Locks the price for 5 minutes. One quote, one order. Reserves no money and doesn't check your balance.
       requestBody:
         required: true
         content:
@@ -201,13 +198,11 @@ paths:
       operationId: placeOrder
       summary: Place an order
       description: |
-        Places an order from a quote and reserves its total from your available balance. The order starts
-        `pending` and becomes `delivered`, `partially_delivered` or `failed`.
+        Reserves the quote's total from your available balance. The order starts `pending` and ends
+        `delivered`, `partially_delivered` or `failed` ([Order lifecycle](/concepts/order-lifecycle)).
 
-        **Idempotency.** Send a unique `Idempotency-Key` per order. Resending the same key with the same
-        `quoteId` and `resellerReference` returns the original order (`200`) and creates nothing. The same key
-        with a different body returns `409 idempotency_conflict`. Keys are kept per environment and don't
-        expire.
+        A repeat with the same `Idempotency-Key`, `quoteId` and `resellerReference` returns the original order
+        (`200`) and creates nothing. Rules: [Idempotency](/concepts/idempotency).
       parameters:
         - name: Idempotency-Key
           in: header
@@ -221,7 +216,7 @@ paths:
         - name: X-Sandbox-Scenario
           in: header
           required: false
-          description: Sandbox keys only (production keys ignore it). Chooses how the order turns out.
+          description: Sets the outcome of a sandbox order ([scenarios](/concepts/environments#choose-how-a-sandbox-order-turns-out)). Production keys ignore it.
           schema:
             type: string
             enum: [success, delayed, timeout, partial, fail]
@@ -258,7 +253,7 @@ paths:
                 createdAt: "2026-12-14T10:28:50.431407Z"
                 completedAt: null
         "200":
-          description: Repeat of an earlier request with the same Idempotency-Key and body. The original order, with its current status.
+          description: Repeat of an earlier request with the same `Idempotency-Key` and body. The original order, with its current status.
           content:
             application/json:
               schema:
@@ -286,8 +281,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: |
-            `blocked`: the order isn't allowed. The cause is in `reason`. Nothing is created or reserved.
-            Or `ip_not_allowed`, which has no `reason`.
+            `blocked`, with the cause in `reason`; nothing is created or reserved. Or `ip_not_allowed`, which
+            has no `reason`.
           content:
             application/json:
               schema:
@@ -349,7 +344,7 @@ paths:
       tags: [Orders]
       operationId: listOrders
       summary: List orders
-      description: Your orders in the key's environment, newest first. Codes are never included.
+      description: Your orders in the key's environment, newest first. No codes.
       parameters:
         - name: status
           in: query
@@ -495,10 +490,9 @@ paths:
       operationId: getFulfillment
       summary: Get gift card codes
       description: |
-        The codes of a `delivered` or `partially_delivered` order, one item per delivered card. Only the
-        reseller that placed the order, with a key of the same environment, can fetch them; anyone else gets
-        `404`. Codes are worth money: don't log them or cache this response. Codes are deleted after a
-        retention period, then this returns `410`.
+        Codes of a `delivered` or `partially_delivered` order, one item per delivered card. Anyone but the
+        reseller that placed the order, with a key of its environment, gets `404`. After the retention period:
+        `410`. Handling: [Fetching codes](/concepts/order-lifecycle#fetching-codes).
       parameters:
         - $ref: "#/components/parameters/orderId"
       responses:
@@ -578,7 +572,7 @@ paths:
       tags: [Wallet]
       operationId: listTransactions
       summary: Wallet history
-      description: Every money movement, newest first. Lines are never changed or deleted.
+      description: Every money movement, newest first. Lines are never changed or deleted ([types](/concepts/wallet-and-funding#wallet-history)).
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/size"
@@ -669,7 +663,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: "exr_test_... (sandbox) or exr_live_... (production)"
-      description: Create keys in the reseller dashboard. A key is shown once.
+      description: "`Authorization: Bearer <key>`. A key is shown once ([API keys](/concepts/environments#api-keys))."
   parameters:
     page:
       name: page
@@ -713,7 +707,7 @@ components:
                 error: invalid_api_key
                 message: API key is invalid or revoked
     IpNotAllowed:
-      description: "`ip_not_allowed`: this production key is limited to certain IP addresses and the call came from another one"
+      description: "`ip_not_allowed`: this production key is limited to other IP addresses"
       content:
         application/json:
           schema:
@@ -835,10 +829,8 @@ components:
       enum: [pending, delivered, partially_delivered, failed]
       description: |
         `pending` (money reserved, not finished), then one final status: `delivered` (all cards),
-        `partially_delivered` (some cards; the rest not charged) or `failed` (nothing charged). A temporary
-        issue on our side keeps the order `pending` while we retry. If ordering is paused on our side, the
-        order stays `pending` and the money stays reserved until we can complete your order. An order only
-        becomes delivered once we hold a code for every delivered card.
+        `partially_delivered` (some cards; the rest not charged) or `failed` (nothing charged). Why an order
+        can stay `pending`: [Order lifecycle](/concepts/order-lifecycle#when-an-order-is-held-on-our-side).
     Product:
       type: object
       properties:
@@ -930,7 +922,7 @@ components:
           type: string
           nullable: true
           enum: [REALTIME, DELAYED]
-          description: "`REALTIME` cards usually arrive within minutes; `DELAYED` cards can take up to a few days."
+          description: "`REALTIME`: usually within minutes. `DELAYED`: up to a few days."
         expectedDeliveryMinutes:
           type: integer
           description: Usual time to deliver
@@ -1006,7 +998,7 @@ components:
           type: string
           maxLength: 100
           nullable: true
-          description: Your own reference. Returned on the order and in webhooks; searchable.
+          description: Your own reference. Returned on the order and in webhooks; filter on it in `GET /v1/orders`.
     Order:
       type: object
       properties:
