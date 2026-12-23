@@ -1,16 +1,13 @@
 ---
 title: "Idempotency"
-description: "Retry an order safely: the same Idempotency-Key never buys twice."
+description: "A repeated Idempotency-Key returns the original order."
 ---
 
-Networks fail. A request to place an order can time out after the order was created, and you can't tell whether it arrived. The `Idempotency-Key` header makes a retry safe.
-
-## How to use it
-
-Every `POST /v1/orders` needs an `Idempotency-Key` header, 1 to 64 characters.
+Send an `Idempotency-Key` header, 1 to 64 characters, with every `POST /v1/orders`. A repeat with the same key returns the original order instead of placing a new one.
 
 - Use a **new** key for each new order, for example your own invoice or basket id.
-- If a request times out, or you don't know whether it arrived, send **the same request again with the same key**.
+- After a timeout, an `internal_error` (500) or any other `5xx`, or whenever you don't know whether a request arrived, send **the same request again with the same key**.
+- Store the key with your own order record before you send the request, so a retry after a crash uses the same key, even from a different process.
 
 ```bash
 curl -X POST "$BASE_URL/v1/orders" \
@@ -20,7 +17,7 @@ curl -X POST "$BASE_URL/v1/orders" \
   -d '{"quoteId": "20a8b046-69b6-4a9a-b42b-e1c1e9cb78ca", "resellerReference": "INV-1042"}'
 ```
 
-## What you get back
+## Responses
 
 | You send | You get |
 |---|---|
@@ -28,8 +25,8 @@ curl -X POST "$BASE_URL/v1/orders" \
 | A key you used before, same `quoteId` and `resellerReference` | `200 OK` and the order created the first time, with its current status. No new order, no new charge. |
 | A key you used before, different `quoteId` or `resellerReference` | `409 idempotency_conflict`. Nothing is created. |
 | A new key with a `quoteId` that already has an order | `409 quote_already_used` |
-
-So the status code tells you what happened: `201` means this request created the order, `200` means it already existed.
+| No `Idempotency-Key` | `400 missing_header` |
+| An empty key, or one over 64 characters | `400 invalid_idempotency_key` |
 
 ```json Retry with the same key and body (200)
 {
@@ -46,17 +43,3 @@ So the status code tells you what happened: `201` means this request created the
 - Keys are kept per environment and **don't expire**. Never reuse a key for a different order.
 - Requests with the same key are handled one at a time, so two copies sent at once still create one order.
 - A quote can be used for one order only, whatever the key. For another order, get a new quote.
-- After an `internal_error` (500), retry with the same key.
-
-<Tip>
-  Store the key with your own order record before you send the request. Then a retry after a crash uses the same key, even from a different process.
-</Tip>
-
-## Errors
-
-| HTTP | `error` | When |
-|---|---|---|
-| 400 | `missing_header` | No `Idempotency-Key` |
-| 400 | `invalid_idempotency_key` | Empty, or longer than 64 characters |
-| 409 | `idempotency_conflict` | Key reused with a different `quoteId` or `resellerReference` |
-| 409 | `quote_already_used` | The quote already has an order |

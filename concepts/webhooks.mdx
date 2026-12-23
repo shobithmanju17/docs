@@ -1,18 +1,18 @@
 ---
 title: "Webhooks & signature verification"
-description: "Get a signed POST when an order finishes or your balance runs low, and check every signature before you trust it."
+description: "Signed POST requests for final orders and low balance."
 ---
 
-We send an HTTP `POST` to your server when an order becomes final and when your balance runs low. Webhooks tell you to look; the API stays the source of truth, so check with `GET /v1/orders/{id}` if in doubt.
+Webhooks tell you to look. The API stays the source of truth: if in doubt, check `GET /v1/orders/{id}`.
 
 ## Setting up
 
-In the dashboard, under **Webhook**, set one URL per environment:
+We `POST` each event to one URL per environment, set in the dashboard under **Webhook**.
 
 - Production URLs must use `https`. Sandbox URLs may use `http`.
-- The URL must reach a public internet address. Local and private network addresses are refused. No usernames or passwords in the URL; at most 500 characters.
-- Saving a URL shows a **signing secret** (it starts with `whsec_`) **once**. A different URL gets a new secret, and the old one stops working. Saving the same URL changes nothing. To replace the secret and keep the URL, use **New signing secret**.
-- Changing the production URL or its secret needs two-step login, the same as collecting a production key.
+- The URL must reach a public internet address; local and private network addresses are refused. No username or password in the URL. At most 500 characters.
+- Saving a URL shows its **signing secret** (`whsec_...`) **once**. A different URL gets a new secret and the old one stops working. Saving the same URL changes nothing. **New signing secret** replaces the secret and keeps the URL.
+- Changing the production URL or its secret needs two-step login, as for [collecting a production key](/concepts/environments#api-keys).
 
 ## Events
 
@@ -21,9 +21,9 @@ In the dashboard, under **Webhook**, set one URL per environment:
 | `order.delivered` | An order became `delivered` |
 | `order.partially_delivered` | An order became `partially_delivered` |
 | `order.failed` | An order became `failed` |
-| `wallet.low_balance` | An order took your available balance below your alert level |
+| `wallet.low_balance` | An order took your available balance below your [alert level](/concepts/wallet-and-funding#low-balance-alert) |
 
-There's no event for `pending`: every order you place starts `pending`.
+No event is sent for `pending`.
 
 ## Format
 
@@ -35,12 +35,12 @@ EngageX-Signature: t=1797244131,v1=327064ff91f6308a29bfed897d4a61e75b39094578f45
 {"id":"2a40e9ea-352e-4fda-8ea9-004d60b8077e","type":"order.delivered","createdAt":"2026-12-14T10:28:50.517968Z","data":{"orderId":"3c3a4035-1805-47a0-b7b2-6032b160764a","resellerReference":"INV-1042","status":"delivered","quantity":2,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":0}}
 ```
 
-The signature above was made with the secret `whsec_example`, so you can test your check against it.
+The signature above was made with the secret `whsec_example`; test your check against it.
 
 | Field | Meaning |
 |---|---|
-| `id` | Event id. The same on every retry of this event: use it to ignore duplicates. |
-| `type` | See the table above |
+| `id` | Event id, the same on every retry of this event. Use it to ignore duplicates. |
+| `type` | See [Events](#events) |
 | `createdAt` | When the event happened |
 | `data` | Depends on the type |
 
@@ -56,39 +56,29 @@ The signature above was made with the secret `whsec_example`, so you can test yo
 | `capturedCents` | Amount charged |
 | `releasedCents` | Amount returned to your available balance |
 
-For example, 3 ordered and 2 delivered, at $97.00 each: $194.00 (19,400 cents) charged for the 2 delivered cards, and $97.00 (9,700 cents) returned for the 1 that wasn't.
+3 ordered and 2 delivered, at $97.00 each:
 
 ```json
 {"id":"97134bc5-738b-479b-9898-878039d0c5e5","type":"order.partially_delivered","createdAt":"2026-12-14T10:28:50.578706Z","data":{"orderId":"de5c1c47-a187-4139-8848-faf1585d8be8","resellerReference":null,"status":"partially_delivered","quantity":3,"deliveredQuantity":2,"capturedCents":19400,"releasedCents":9700}}
 ```
 
-`data` for `wallet.low_balance` has `availableCents` (your available balance after the order) and `thresholdCents` (your alert level).
+`data` for `wallet.low_balance`: `availableCents` (your available balance after the order) and `thresholdCents` (your alert level). Here an order left $53.00 (5,300 cents):
 
-<Note>
-  Webhooks never contain gift card codes. Fetch them with `GET /v1/orders/{id}/fulfillment`.
-</Note>
+```json
+{"id":"67a493b3-7062-4a5c-92ba-d5519ab4a15a","type":"wallet.low_balance","createdAt":"2026-12-14T10:28:50.898123Z","data":{"availableCents":5300,"thresholdCents":10000}}
+```
+
+Webhooks never contain gift card codes. Fetch them with `GET /v1/orders/{id}/fulfillment`.
 
 ## Verifying the signature
 
-Check every webhook before you trust it. The `EngageX-Signature` header is `t=<unix seconds>,v1=<signature>`, where the signature is the hex HMAC-SHA256 of `<t>.<raw body>`, keyed with your signing secret.
+`EngageX-Signature` is `t=<unix seconds>,v1=<signature>`. The signature is the lowercase hex HMAC-SHA256 of `<t>.<raw body>`, keyed with your whole `whsec_...` secret as UTF-8 bytes. Check every webhook:
 
-<Steps>
-  <Step title="Read t and v1">
-    Split the header on `,` and read `t` and `v1`.
-  </Step>
-  <Step title="Build the signed string">
-    `t + "." + raw body`. Use the body exactly as received, byte for byte, before any JSON parsing.
-  </Step>
-  <Step title="Compute the HMAC">
-    HMAC-SHA256 of that string with your secret (the whole `whsec_...` value, as UTF-8 bytes), as lowercase hex.
-  </Step>
-  <Step title="Compare in constant time">
-    Compare it with `v1` using a constant-time comparison.
-  </Step>
-  <Step title="Check the time">
-    Reject the webhook if `t` is more than 5 minutes away from your clock.
-  </Step>
-</Steps>
+1. Split the header on `,` and read `t` and `v1`.
+2. Build `t + "." + raw body`, with the body byte for byte as received, before any JSON parsing.
+3. Compute the HMAC-SHA256 of that string with your secret, as lowercase hex.
+4. Compare it with `v1` in constant time.
+5. Reject the webhook if `t` is more than 5 minutes away from your clock.
 
 <CodeGroup>
 
@@ -121,14 +111,12 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
 </CodeGroup>
 
 <Warning>
-  Use the raw request body. Many frameworks parse JSON before your handler runs; re-serialising it changes the bytes and the signature won't match. In Express, for example, use `express.raw({ type: "application/json" })` on the webhook route.
+  Re-serialised JSON changes the bytes and the signature won't match. In Express, for example, use `express.raw({ type: "application/json" })` on the webhook route.
 </Warning>
 
 ## Answering and retries
 
-- Answer with any `2xx` status within **10 seconds**. Do the real work after answering, or in a queue.
-- Only a `2xx` counts as delivered. If we get no answer in time, or any other status, we try again after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours. After that the event is dropped.
-- We don't follow redirects; a `3xx` counts as a failed delivery.
-- An event can arrive more than once. Use the event `id` to ignore repeats.
-- Events can arrive out of order. Use the order's `status`, not the order of arrival.
-- If your server was down for longer than the retry window, catch up with `GET /v1/orders?status=...&from=...`.
+- Answer with any `2xx` within **10 seconds**. Do the real work after answering, or in a queue.
+- Anything else counts as a failed delivery: no answer in time, any other status, or a `3xx` (redirects aren't followed). We retry after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours, then drop the event.
+- An event can arrive more than once; ignore repeats by `id`. Events can arrive out of order; go by the order's `status`.
+- After downtime longer than the retry window, catch up with `GET /v1/orders?status=...&from=...`.

@@ -1,11 +1,9 @@
 ---
 title: "Wallet & funding"
-description: "How your USD wallet is funded, how orders reserve and charge it, and how to read its history."
+description: "One USD wallet per environment. Orders reserve from it, then charge it."
 ---
 
-Each environment has one USD wallet. Orders are paid from it, so it needs to hold enough before you order.
-
-## Available and reserved
+Each environment has one USD wallet. `GET /v1/wallet` returns:
 
 | Field | Meaning |
 |---|---|
@@ -21,40 +19,23 @@ curl "$BASE_URL/v1/wallet" \
 {"availableCents": 100000, "reservedCents": 0, "currency": "USD"}
 ```
 
-That's $1,000.00 (100,000 cents) available and nothing reserved.
-
 ## How an order moves your money
 
-<Steps>
-  <Step title="You place the order">
-    The order's total moves from available to reserved. An order for 2 cards at $97.00 reserves $194.00 (19,400 cents).
-  </Step>
-  <Step title="The order finishes">
-    The price of the delivered cards is charged from reserved (`capturedCents`). Anything not delivered goes back to available in the same moment.
-  </Step>
-</Steps>
+1. Placing an order moves its total from available to reserved.
+2. When the order becomes final, the price of the delivered cards is charged from reserved (`capturedCents`) and anything not delivered goes back to available, in the same moment. Amounts per status: [Order lifecycle](/concepts/order-lifecycle#what-happens-to-your-money).
 
-An order is accepted only if your **available** balance covers its full total. Money reserved for pending orders doesn't count. If it isn't enough, you get `insufficient_funds` (422) and nothing is reserved.
+An order is accepted only if your **available** balance covers its full total; money reserved for pending orders doesn't count. Otherwise you get `422 insufficient_funds` and nothing is reserved.
 
 ## Funding
 
-**Sandbox.** Add test money yourself with `POST /v1/sandbox/deposits`, up to $10,000 (1,000,000 cents) per call. See [Environments](/concepts/environments#the-sandbox).
-
-**Production.** Add money to your wallet as shown in the dashboard's **Add funds** panel (production view). We credit your wallet once the payment has arrived, and it shows as a `DEPOSIT` line in your history.
-
-<Note>
-  Your first production deposit must be at least $100.00 (10,000 cents).
-</Note>
+| Environment | How |
+|---|---|
+| Sandbox | `POST /v1/sandbox/deposits`, see [The sandbox](/concepts/environments#the-sandbox) |
+| Production | Pay as shown in the dashboard's **Add funds** panel (production view). We credit your wallet once the payment has arrived, as a `DEPOSIT` line in your history. The first deposit must be at least $100.00 (10,000 cents). |
 
 ## Low balance alert
 
-When an order takes your available balance below your alert level, you get a `wallet.low_balance` [webhook](/concepts/webhooks). The alert level is $100.00 (10,000 cents) unless agreed otherwise.
-
-```json
-{"id":"67a493b3-7062-4a5c-92ba-d5519ab4a15a","type":"wallet.low_balance","createdAt":"2026-12-14T10:28:50.898123Z","data":{"availableCents":5300,"thresholdCents":10000}}
-```
-
-Here an order left $53.00 (5,300 cents) available, below the $100.00 (10,000 cents) alert level.
+Your alert level is $100.00 (10,000 cents) unless agreed otherwise. An order that takes your available balance below it sends a [`wallet.low_balance`](/concepts/webhooks#events) webhook.
 
 ## Wallet history
 
@@ -102,6 +83,6 @@ curl "$BASE_URL/v1/wallet/transactions?size=2" \
 | `CAPTURE` | Delivered cards were charged | | down |
 | `RELEASE` | Undelivered cards were not charged | up | down |
 | `REFUND` | Money returned after an order was charged, for example for a faulty card | up | |
-| `CORRECTION` | A correction made by us, always with a reason | up or down | |
+| `CORRECTION` | Made by us, always with a reason | up or down | |
 
-`amountCents` is positive for every type except `CORRECTION`, which can be negative. `availableAfter` and `reservedAfter` are your balances straight after that line. `reference` holds the payment or refund reference on `DEPOSIT` and `REFUND` lines.
+`amountCents` is positive for every type except `CORRECTION`, which can be negative. `availableAfter` and `reservedAfter` are your balances straight after the line. `reference` holds the payment or refund reference on `DEPOSIT` and `REFUND` lines.

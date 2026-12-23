@@ -1,52 +1,32 @@
 ---
 title: "Environments"
-description: "Sandbox for building and testing, production for real money. Your API key decides which one you're in."
+description: "The API key prefix selects sandbox or production."
 ---
 
-There are two environments, sandbox and production. They use the same base URL and the same endpoints. Your API key decides which one a request goes to.
-
-| Key starts with | Environment | Money | Orders |
-|---|---|---|---|
-| `exr_test_` | Sandbox | Test money, added with `POST /v1/sandbox/deposits` | Simulated; codes are test codes |
-| `exr_live_` | Production | Real money you deposited | Real gift cards; codes are real |
-
-## Each environment is separate
-
-A key only sees its own environment. Sandbox and production each have their own:
-
-- wallet and wallet history,
-- orders and gift card codes,
-- webhook URL and signing secret,
-- `Idempotency-Key` values.
-
-An order placed with a sandbox key can't be read with a production key, and the other way round. Asking for it returns `not_found` (404).
+Sandbox and production share one base URL and the same endpoints. The key prefix sets the environment: `exr_test_` for sandbox, `exr_live_` for production. Each has its own wallet and wallet history, orders and gift card codes, webhook URL and signing secret, and `Idempotency-Key` values. Reading an order with the other environment's key returns `404 not_found`.
 
 ## API keys
 
-You get and revoke keys in the EngageX Pay Rewards dashboard, under **API keys**.
+Keys are listed in the dashboard under **API keys**. The full key is shown once.
 
-- A key is shown **once**. Store it in your server's secret storage. If you lose a sandbox key, get a new one and revoke the old one. If you lose a production key, contact us and we issue a new one.
-- **Sandbox keys** you create yourself, straight away.
-- **Production keys** are issued by us once your account is approved. The key then waits in your dashboard, and you collect it within 7 days. The dashboard user collecting it needs two-step login turned on for at least 24 hours and enters a fresh code. A key that isn't collected in time has to be issued again.
-- Revoking a key takes effect on the next request. Revoking a production key needs the same two-step login and fresh code as collecting one. If you can't revoke it yourself, contact us and we'll revoke it straight away.
+| | Sandbox `exr_test_` | Production `exr_live_` |
+|---|---|---|
+| Issued by | You, in the dashboard, at once | Us, once your account is approved |
+| Handover | Shown when created | Waits in the dashboard; collect it within 7 days or it has to be issued again |
+| Two-step login | Not needed | Needed to collect or revoke: turned on for at least 24 hours, plus a fresh code |
+| Lost key | Create a new one and revoke the old one | Contact us and we issue a new one |
+| Revoke | Dashboard | Dashboard, or contact us and we revoke it straight away |
+| IP addresses | Any | Can be limited, see below |
 
-<Warning>
-  Keep keys on your server. Never put them in a web page, a mobile app or anything a customer can download.
-</Warning>
+A revoked key is refused from the next request.
 
 ### Allowed IP addresses
 
-We can limit a production key to the IP addresses of your servers, so a leaked key is no use from anywhere else. Send us the addresses, or ranges such as `203.0.113.0/24`, before your key is issued or at any time later. Up to 20 per key, IPv4 or IPv6.
-
-A call from any other address gets `ip_not_allowed` (403), and the message names the address we saw. If your servers get a new address, tell us before you switch. Sandbox keys work from any address.
+We can limit a production key to your servers' IP addresses: up to 20 per key, IPv4 or IPv6, single addresses or ranges such as `203.0.113.0/24`. Send them before the key is issued or at any time later. A call from any other address gets `403 ip_not_allowed`, and the message names the address we saw. Send a new address before you switch to it.
 
 ## The sandbox
 
-Use a sandbox key for building and testing. The sandbox:
-
-- Has its own wallet. Add test money with `POST /v1/sandbox/deposits`, up to $10,000 (1,000,000 cents) per call.
-- Simulates your orders. Codes look like `MOCK-EA187127-94B5` and aren't real gift cards.
-- Lets you choose how each order turns out.
+`POST /v1/sandbox/deposits` adds test money to the sandbox wallet, up to $10,000 (1,000,000 cents) per call. A production key gets `403 sandbox_only`.
 
 ```bash
 curl -X POST "$BASE_URL/v1/sandbox/deposits" \
@@ -55,19 +35,19 @@ curl -X POST "$BASE_URL/v1/sandbox/deposits" \
   -d '{"amountCents": 100000}'
 ```
 
-A production key gets `sandbox_only` (403) from this endpoint.
+Sandbox orders are simulated. Codes look like `MOCK-EA187127-94B5`.
 
 ### Choose how a sandbox order turns out
 
-Send the `X-Sandbox-Scenario` header on `POST /v1/orders`:
+Send `X-Sandbox-Scenario` on `POST /v1/orders`. Production keys ignore the header. An unknown value returns `400 invalid_scenario`.
 
-| `X-Sandbox-Scenario` | What happens |
+| `X-Sandbox-Scenario` | Result |
 |---|---|
 | `success` (default) | Delivered within a few seconds |
-| `delayed` | Stays `pending` at first, then delivered on our next status check (within about a minute) |
-| `timeout` | The first answer is lost on our side; we find the order and deliver it (within about a minute) |
-| `partial` | One card fewer than ordered is delivered: `partially_delivered`, and the missing card is returned to your wallet. Order 2 or more cards to see this: with quantity 1, no card is delivered and the order ends `failed`, with the whole amount returned |
-| `fail` | The order can't be completed: `failed`, and the whole amount is returned to your wallet |
+| `delayed` | `pending` at first, then delivered on our next status check, within about a minute |
+| `timeout` | The first attempt is lost on our side; we find the order and deliver it within about a minute |
+| `partial` | `partially_delivered` with one card fewer than ordered; the missing card returns to your wallet. Needs quantity 2 or more: with quantity 1 no card is delivered and the order ends `failed` with the whole amount returned |
+| `fail` | `failed`; the whole amount returns to your wallet |
 
 ```bash
 curl -X POST "$BASE_URL/v1/orders" \
@@ -78,23 +58,21 @@ curl -X POST "$BASE_URL/v1/orders" \
   -d '{"quoteId": "YOUR_QUOTE_ID"}'
 ```
 
-An unknown value returns `invalid_scenario` (400). Production keys ignore the header.
-
 ## Going live
 
 <Steps>
   <Step title="Finish your sandbox integration">
-    Handle every scenario above, verify webhook signatures, and retry an order request with the same `Idempotency-Key` to see that no second order is made.
+    - Handle every scenario above.
+    - Verify webhook signatures.
+    - Retry an order request with the same `Idempotency-Key` and check that no second order is made.
   </Step>
   <Step title="Get approved and funded">
-    We approve your account. Your first production deposit must be at least $100.00 (10,000 cents). See [Wallet & funding](/concepts/wallet-and-funding).
+    We approve your account. Make the first production deposit; its minimum is in [Wallet & funding](/concepts/wallet-and-funding#funding).
   </Step>
   <Step title="Collect your production key">
-    Turn on two-step login in the dashboard at least 24 hours ahead. When we have issued your `exr_live_` key, collect it under **API keys** within 7 days, and set a production webhook URL (it must use `https`).
+    Turn on two-step login at least 24 hours ahead, then collect the `exr_live_` key as in [API keys](#api-keys). Set a production [webhook URL](/concepts/webhooks#setting-up).
   </Step>
   <Step title="Place one small real order first">
     Check the codes, the charge and the webhook before you send real traffic.
   </Step>
 </Steps>
-
-New accounts start with lower order limits for their first 30 days. Ask us if you need your limits changed.
