@@ -1,90 +1,56 @@
 ---
 title: "Introduction"
-description: "Buy digital gift cards through one API, paid from your EngageX Pay Rewards USD wallet."
+description: "JSON API for buying digital gift cards from a prepaid USD wallet."
 ---
-
-The EngageX Pay Rewards API lets you sell digital gift cards without dealing with each brand. You fund your EngageX Pay Rewards USD wallet, then buy cards through the API. Each order takes its money from your wallet, and you fetch the gift card codes once the order is delivered.
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/quickstart">
-    Your first sandbox order, from key to gift card code, in about 5 minutes.
+    A sandbox order, from API key to gift card codes.
   </Card>
   <Card title="API reference" icon="code" href="/api-reference/orders/place-an-order">
-    Every endpoint, with request and response examples.
+    Endpoints, schemas and recorded examples.
   </Card>
 </CardGroup>
 
-## How it works
+## Flow
 
-<Steps>
-  <Step title="Fund your wallet">
-    Add money to your wallet and we credit it once it arrives. In the sandbox you add test money yourself.
-  </Step>
-  <Step title="Quote">
-    Pick a product from the catalog and get a quote. A quote locks the price for 5 minutes.
-  </Step>
-  <Step title="Order">
-    Place an order from the quote. Its total is reserved from your wallet while the order is `pending`.
-  </Step>
-  <Step title="Deliver">
-    When the order is final, you get a webhook. Delivered cards are charged, anything undelivered goes back to your balance, and you fetch the codes.
-  </Step>
-</Steps>
+| Step | Call | |
+|---|---|---|
+| Fund the wallet | `POST /v1/sandbox/deposits` in the sandbox | Production funding: [Wallet & funding](/concepts/wallet-and-funding#funding) |
+| Pick a product | `GET /v1/catalog` | Prices are yours |
+| Quote | `POST /v1/quotes` | Locks the price for 5 minutes |
+| Order | `POST /v1/orders` | Reserves the quote's total; the order starts `pending` |
+| Final status | `order.*` [webhook](/concepts/webhooks) | Delivered cards are charged, the rest returns to your balance. See [Order lifecycle](/concepts/order-lifecycle) |
+| Codes | `GET /v1/orders/{id}/fulfillment` | |
 
-## Basics
+## Base URL and transport
 
-**Base URL.** We send you the API address when your account is set up. Sandbox and production use the same address; your API key decides which one you're working in. These docs write it as `$BASE_URL`.
+The base URL is sent when your account is set up. Examples write it as `$BASE_URL`. The key selects the environment: see [Environments](/concepts/environments).
 
-**HTTPS only.** Every API call must use `https`. A plain `http` call to `/v1` is refused, not redirected: you get `403` and the connection is closed.
+Every call must use `https`. A plain `http` call to `/v1` gets `403` and the connection is closed, with no redirect. Treat a key sent over plain `http` as exposed and replace it.
 
 ```json
 {"error": "https_required", "message": "use https; treat any API key sent over plain http as exposed and replace it"}
 ```
 
-**Format.** Requests and responses are JSON (`Content-Type: application/json`). Field names are camelCase.
+## Format
 
-**Times** are ISO 8601 in UTC, for example `2026-12-14T10:28:50.431407Z`. **Ids** are UUIDs.
-
-**Paging.** List endpoints take `page` (from 0, default 0) and `size` (default 50, maximum 100).
-
-## Money is in cents
-
-<Info>
-  Every amount in the API is US dollars in integer **cents**. `9700` means $97.00 (9,700 cents). Fields that hold money end in `Cents`, such as `priceCents` and `totalCents`. There are no decimals anywhere in the API.
-</Info>
-
-These docs write amounts in dollars with the cents value next to them where it helps, for example $10,000 (1,000,000 cents). On the wire it's always the cents value.
-
-## Environments
-
-Your API key decides the environment:
-
-| Key starts with | Environment | Money | Codes |
-|---|---|---|---|
-| `exr_test_` | Sandbox | Test money you add yourself | Test codes, not real gift cards |
-| `exr_live_` | Production | Real money you deposited | Real gift cards |
-
-Each environment has its own wallet, orders and webhooks. See [Environments](/concepts/environments).
+| | |
+|---|---|
+| Body | JSON, `Content-Type: application/json`, camelCase field names |
+| Money | US dollars in integer cents, in fields ending in `Cents` (`priceCents`, `totalCents`). `9700` is $97.00. No decimals anywhere in the API. |
+| Times | ISO 8601 UTC, e.g. `2026-12-14T10:28:50.431407Z` |
+| Ids | UUIDs |
+| Paging | `page` from 0 (default 0), `size` default 50, maximum 100 |
+| Errors | See [Error handling](/concepts/error-handling) |
 
 ## Authentication
 
-Send your API key in the `Authorization` header on every request:
+Send the key on every request. Issuing and revoking keys: [API keys](/concepts/environments#api-keys).
 
 ```http
 Authorization: Bearer exr_test_...
 ```
-
-You create keys in the EngageX Pay Rewards dashboard. A key is shown once, so store it in your server's secret storage. Never put a key in a web page, a mobile app or anything a customer can download.
-
-## Errors
-
-Every error has the same JSON body:
-
-```json
-{"error": "insufficient_funds", "message": "available balance does not cover this order"}
-```
-
-Write your logic against `error`, a fixed code. `message` is for people and its wording can change. A `blocked` error also has a `reason` field. See [Error handling](/concepts/error-handling).
 
 ## Rate limits
 
@@ -94,4 +60,4 @@ Write your logic against `error`, a fixed code. `message` is for people and its 
 | All other `/v1` calls | 120 per minute per API key |
 | All `/v1` calls from one IP address, any key | 360 per minute |
 
-Over a limit you get `429` with `error: "rate_limited"` and a `Retry-After` header giving the seconds to wait. Webhooks tell you when an order finishes, so you don't need to poll an order more than every few seconds.
+Over a limit: `429` with `error: "rate_limited"` and `Retry-After` in seconds. The [webhook](/concepts/webhooks) reports when an order finishes; poll an order no more than every few seconds.
