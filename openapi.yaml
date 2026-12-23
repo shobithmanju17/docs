@@ -291,11 +291,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BlockedError"
-              example:
-                error: blocked
-                reason: over_order_limit
-                message: the order total is above your per-order limit
+                oneOf:
+                  - $ref: "#/components/schemas/BlockedError"
+                  - $ref: "#/components/schemas/IpNotAllowedError"
+              examples:
+                blocked:
+                  value:
+                    error: blocked
+                    reason: over_order_limit
+                    message: the order total is above your per-order limit
+                ip_not_allowed:
+                  value:
+                    error: ip_not_allowed
+                    message: this key can't be used from 203.0.113.8; ask EngageX to add the address
         "404":
           description: "`not_found`: unknown quote"
           content:
@@ -809,6 +817,16 @@ components:
             - sku_disabled
             - ordering_paused
             - ordering_unavailable
+        message:
+          type: string
+          description: For people; wording can change. Don't parse it.
+    IpNotAllowedError:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum: [ip_not_allowed]
         message:
           type: string
           description: For people; wording can change. Don't parse it.
