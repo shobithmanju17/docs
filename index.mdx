@@ -14,10 +14,10 @@ description: "JSON API for buying digital gift cards from a prepaid USD wallet."
 
 ## Flow
 
-| Step | Call | |
+| Step | Call | Notes |
 |---|---|---|
 | Fund the wallet | `POST /v1/sandbox/deposits` in the sandbox | Production funding: [Wallet & funding](/concepts/wallet-and-funding#funding) |
-| Pick a product | `GET /v1/catalog` | Prices are yours |
+| Pick a product | `GET /v1/catalog` | Prices are what you pay |
 | Quote | `POST /v1/quotes` | Locks the price for 5 minutes |
 | Order | `POST /v1/orders` | Reserves the quote's total; the order starts `pending` |
 | Final status | `order.*` [webhook](/concepts/webhooks) | Delivered cards are charged, the rest returns to your balance. See [Order lifecycle](/concepts/order-lifecycle) |
@@ -35,7 +35,7 @@ Every call must use `https`. A plain `http` call to `/v1` gets `403` and the con
 
 ## Format
 
-| | |
+| Field | Rule |
 |---|---|
 | Body | JSON, `Content-Type: application/json`, camelCase field names |
 | Money | US dollars in integer cents, in fields ending in `Cents` (`priceCents`, `totalCents`). `9700` is $97.00. No decimals anywhere in the API. |
