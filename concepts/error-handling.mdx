@@ -36,6 +36,7 @@ Every error has the same JSON body:
 | 400 | `invalid_amount` | Quote `amountCents` the product doesn't sell (see `amounts`, or `minCents`, `maxCents` and `amountStepCents` in the catalog), or a sandbox deposit over $10,000 (1,000,000 cents) | Fix the amount |
 | 401 | `unauthorized` | No API key | Send `Authorization: Bearer <key>` |
 | 401 | `invalid_api_key` | Key wrong or revoked | Check the key |
+| 403 | `https_required` | The API was called over plain `http` | Use `https`, and replace the key: treat it as exposed |
 | 403 | `ip_not_allowed` | A production key used from an IP address that isn't on its list | Call from a listed address, or ask us to add this one |
 | 403 | `blocked` | The order isn't allowed; the cause is in `reason` | See below |
 | 403 | `sandbox_only` | Sandbox deposit with a production key | Use a sandbox key |
