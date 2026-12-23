@@ -287,6 +287,7 @@ paths:
         "403":
           description: |
             `blocked`: the order isn't allowed. The cause is in `reason`. Nothing is created or reserved.
+            Or `ip_not_allowed`, which has no `reason`.
           content:
             application/json:
               schema:
